@@ -11,8 +11,8 @@ import QueryBanner from "../components/QueryBanner";
  * Landing for the rebuilt job reports. Each row opens that job's burndown.
  */
 export default function ReportsHome() {
-  const { data: scans, loading, error } = useSupabaseQuery(fetchScans);
-  const { data: estimates, loading: estimatesLoading } = useSupabaseQuery(fetchEstimates);
+  const { data: scans, loading, error, reload: reloadScans } = useSupabaseQuery(fetchScans);
+  const { data: estimates, loading: estimatesLoading, error: estimatesError, reload: reloadEstimates } = useSupabaseQuery(fetchEstimates);
   const jobs = useMemo(() => {
     const labels = indexRows(estimates as Array<Record<string, unknown>>, scans as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const rows = (estimates as Array<{ id?: string; reference?: string | null; ref?: string | null; created_at?: string | null }>).map(row => {
@@ -27,16 +27,29 @@ export default function ReportsHome() {
     return rows.sort((a, b) => (a.created < b.created ? 1 : -1));
   }, [scans, estimates]);
 
+  const pending = loading || estimatesLoading;
+  const failed = error || estimatesError;
+
   return (
     <div className="anim-in">
-      <QueryBanner loading={loading || estimatesLoading} error={error} noun="reports" />
+      <QueryBanner
+        loading={pending}
+        error={failed}
+        noun="reports"
+        onRetry={() => {
+          reloadScans();
+          reloadEstimates();
+        }}
+      />
       <PageHeader
         crumb="Workflow"
         title="Project Reports"
         sub="Open a job to see the budget burndown, hours, milestones, and costs."
       />
-      {jobs.length === 0 && !loading && <p style={{ color: C.textMuted }}>No jobs yet. A scan becomes a job.</p>}
-      {jobs.map(job => (
+      {!pending && !failed && jobs.length === 0 && (
+        <p role="status" style={{ color: C.textMuted }}>No jobs yet. A scan becomes a job.</p>
+      )}
+      {!pending && jobs.map(job => (
         <Card key={job.key} style={{ padding: 16, marginBottom: 10, display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <div>
             <div style={{ fontWeight: 800 }}>{job.name}</div>

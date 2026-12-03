@@ -40,8 +40,8 @@ export interface JobOutletContext {
 export default function JobFrame() {
   const params = useParams();
   const jobKey = decodeURIComponent(params.jobKey || "");
-  const { data: scans, loading, error } = useSupabaseQuery(fetchScans);
-  const { data: estimates, loading: estimatesLoading } = useSupabaseQuery(fetchEstimates);
+  const { data: scans, loading, error, reload: reloadScans } = useSupabaseQuery(fetchScans);
+  const { data: estimates, loading: estimatesLoading, error: estimatesError, reload: reloadEstimates } = useSupabaseQuery(fetchEstimates);
   const [localTick, setLocalTick] = useState(0);
   const job = useMemo(() => {
     const resolved = resolveJobTarget(jobKey, scans as never[], estimates as never[]);
@@ -59,6 +59,7 @@ export default function JobFrame() {
     const approval = estimate ? approvalFromRow(estimate) : "";
     const reference = estimate?.reference || estimate?.ref || scan && (scan as { estimate_ref?: string }).estimate_ref || "";
     return {
+      found: Boolean(estimate || scan),
       embedded: true as const,
       name: (reference && labels.byReference[reference]) || (estimate?.id && labels.byEstimateId[estimate.id]) || (scan?.id && labels.byScanId[scan.id]) || "Untitled plan",
       estimateId: estimate?.id,
@@ -76,10 +77,25 @@ export default function JobFrame() {
   }, [jobKey, scans, estimates, localTick]);
 
   const base = `/jobs/${encodeURIComponent(jobKey)}`;
+  const pending = loading || estimatesLoading;
+  const failed = error || estimatesError;
 
   return (
     <div className="anim-in">
-      <QueryBanner loading={loading || estimatesLoading} error={error} noun="the job" />
+      <QueryBanner
+        loading={pending}
+        error={failed}
+        noun="the job"
+        onRetry={() => {
+          reloadScans();
+          reloadEstimates();
+        }}
+      />
+      {!pending && !failed && !job.found && (
+        <p role="status" style={{ color: C.textMuted }}>This job is not in the saved list.</p>
+      )}
+      {!pending && !failed && job.found && (
+      <>
       <nav aria-label="Breadcrumb" style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 13, color: C.textMuted, marginBottom: 8 }}>
         <Link to="/jobs">Jobs</Link>
         <span>/</span>
@@ -127,6 +143,8 @@ export default function JobFrame() {
         ))}
       </nav>
       <Outlet context={job satisfies JobOutletContext} />
+      </>
+      )}
     </div>
   );
 }
