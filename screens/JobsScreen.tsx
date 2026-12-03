@@ -11,6 +11,7 @@ import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { workflowStageIndex } from "../lib/workflowStage";
 import StagePipeline from "../components/desktop/StagePipeline";
 import QueryBanner from "../components/QueryBanner";
+import "./jobsScreen.css";
 
 type ProjectFilter = "all" | "active" | "pending" | "complete";
 
@@ -21,8 +22,8 @@ function projectBucket(status: string | null | undefined): Exclude<ProjectFilter
 }
 
 export default function JobsScreen() {
-  const { data: scans, loading, error } = useSupabaseQuery(fetchScans);
-  const { data: estimates, loading: estimatesLoading } = useSupabaseQuery(fetchEstimates);
+  const { data: scans, loading, error, reload: reloadScans } = useSupabaseQuery(fetchScans);
+  const { data: estimates, loading: estimatesLoading, error: estimatesError, reload: reloadEstimates } = useSupabaseQuery(fetchEstimates);
   const [filter, setFilter] = useState<ProjectFilter>("all");
 
   const jobs = useMemo(() => {
@@ -75,14 +76,29 @@ export default function JobsScreen() {
     return cards.map(card => ({ ...card, versions: counts.get(card.family) || 1 }));
   }, [scans, estimates]);
   const visible = filter === "all" ? jobs : jobs.filter(job => job.bucket === filter);
+  const pending = loading || estimatesLoading;
+  const failed = error || estimatesError;
+  const subtitle = pending
+    ? "Loading projects…"
+    : failed && jobs.length === 0
+      ? "Projects could not be loaded."
+      : `${jobs.length} project${jobs.length === 1 ? "" : "s"}. Open one for the estimate, scope, burndown, milestones, and documents.`;
 
   return (
     <div className="anim-in">
-      <QueryBanner loading={loading || estimatesLoading} error={error} noun="jobs" />
+      <QueryBanner
+        loading={pending}
+        error={failed}
+        noun="projects"
+        onRetry={() => {
+          reloadScans();
+          reloadEstimates();
+        }}
+      />
       <PageHeader
         crumb="Main"
         title="Projects"
-        sub={`${jobs.length} project${jobs.length === 1 ? "" : "s"}. Open one for the estimate, scope, burndown, milestones, and documents.`}
+        sub={subtitle}
       />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
         {(["all", "active", "pending", "complete"] as const).map(id => (
@@ -91,21 +107,24 @@ export default function JobsScreen() {
           </button>
         ))}
       </div>
-      {visible.length === 0 && !loading && <p style={{ color: C.textMuted }}>No projects in this filter.</p>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12 }}>
+      {!pending && !failed && visible.length === 0 && (
+        <p role="status" style={{ color: C.textMuted }}>No projects in this filter.</p>
+      )}
+      {!pending && (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 12 }}>
         {visible.map(job => {
           const accent = job.bucket === "complete" ? "#10B981" : job.bucket === "active" ? "#1D6EFD" : "#F59E0B";
           return (
             <Card key={job.key} style={{ padding: 0, overflow: "hidden" }}>
               <div style={{ height: 4, background: accent }} />
               <div style={{ padding: 16 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <div style={{ fontWeight: 800, fontSize: 16, overflowWrap: "anywhere" }}>{job.name}</div>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: accent, textTransform: "capitalize" }}>{job.bucket}</span>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
+                  <div style={{ fontWeight: 800, fontSize: 16, overflowWrap: "anywhere", minWidth: 0 }}>{job.name}</div>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: accent, textTransform: "capitalize", flexShrink: 0 }}>{job.bucket}</span>
                 </div>
                 <p style={{ margin: "6px 0 0", color: C.textMuted, fontSize: 13 }}>{job.client || "Client not on the drawing"}</p>
                 <p style={{ margin: "4px 0 0", color: C.textMuted, fontSize: 12 }}>{job.reference || "No estimate ref yet"}</p>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 12 }}>
+                <div className="jobs-stats">
                   <Mini label="Versions" value={String(job.versions)} color={accent} />
                   <Mini label="Last estimate" value={formatGstMoney(job.quoted, "inc")} />
                   <Mini label="Updated" value={job.updated} />
@@ -120,18 +139,19 @@ export default function JobsScreen() {
           );
         })}
       </div>
+      )}
       <Footer />
     </div>
   );
 }
 
-const pill: React.CSSProperties = { minHeight: 36, padding: "0 14px", borderRadius: 999, border: "1px solid", fontWeight: 700, fontSize: 13 };
+const pill: React.CSSProperties = { minHeight: 44, padding: "0 16px", borderRadius: 999, border: "1px solid", fontWeight: 700, fontSize: 14 };
 
 function Mini({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
-    <div>
-      <div style={{ fontWeight: 800, fontSize: 13, color: color || C.text, overflowWrap: "anywhere" }}>{value}</div>
-      <div style={{ fontSize: 10, color: C.textMuted, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}</div>
+    <div className="jobs-stat">
+      <div className="jobs-stat-value" style={{ color: color || C.text }}>{value}</div>
+      <div className="jobs-stat-label">{label}</div>
     </div>
   );
 }

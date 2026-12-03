@@ -155,7 +155,7 @@ export default function EstimateBoard({
           <SummaryLine label="Subtotal" value={`$${formatAud(totals.subtotal)}`} />
           <label style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", padding: "8px 0", fontSize: 13, color: "#CBD5E1" }}>
             Margin %
-            <input aria-label="Quote margin percent" inputMode="decimal" value={marginPct} disabled={marginLocked} onChange={event => onMargin(event.target.value)} style={{ width: 72, minHeight: 36, textAlign: "right", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 16 }} />
+            <input aria-label="Quote margin percent" inputMode="decimal" value={marginPct} disabled={marginLocked} onChange={event => onMargin(event.target.value)} style={{ width: 72, minHeight: 44, textAlign: "right", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 16 }} />
           </label>
           <SummaryLine label="Margin" value={`$${formatAud(totals.marginAmount)}`} />
           <SummaryLine label="GST" value={`$${formatAud(totals.gst)}`} />
@@ -203,7 +203,7 @@ export default function EstimateBoard({
               <span style={{ fontFamily: FONT.mono }}>${formatAud(section.total)}</span>
             </button>
             {expanded && (
-              <div style={{ overflow: "auto", maxHeight: 420 }}>
+              <div className="es-scroll-x" tabIndex={0} aria-label={`Price lines for ${section.category}`} style={{ maxHeight: 420, overflowY: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
                   <thead>
                     <tr>
@@ -255,9 +255,9 @@ export default function EstimateBoard({
         <Card style={{ padding: 18 }}>
           <h3 style={{ margin: "0 0 8px", fontFamily: FONT.heading, fontSize: 16 }}>Labour by role</h3>
           {labourByRole.map(row => (
-            <div key={`${row.roleName}-${row.multiplier}`} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 0", borderTop: `1px solid ${C.border}` }}>
-              <span>{row.roleName}{row.multiplier !== 1 ? ` × ${row.multiplier}` : ""}</span>
-              <span style={{ fontFamily: FONT.mono }}>
+            <div key={`${row.roleName}-${row.multiplier}`} style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "8px 0", borderTop: `1px solid ${C.border}` }}>
+              <span style={{ minWidth: 0 }}>{row.roleName}{row.multiplier !== 1 ? ` × ${row.multiplier}` : ""}</span>
+              <span style={{ fontFamily: FONT.mono, minWidth: 0, overflowWrap: "anywhere" }}>
                 {isHourlyCharge(row.chargeType) ? `${row.hours} h × $${formatAud(row.rate)}/h` : "Fixed"}
                 {` ex GST ($${formatAud(incGst(row.rate))} inc) · $${formatAud(row.amount)}`}
               </span>
