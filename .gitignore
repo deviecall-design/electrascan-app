@@ -31,3 +31,6 @@ target
 
 # Tooling
 .gstack/
+playwright-report/
+test-results/
+blob-report/
