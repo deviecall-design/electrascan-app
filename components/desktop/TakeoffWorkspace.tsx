@@ -1,12 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Plus } from "lucide-react";
 import { C, FONT, RADIUS } from "./tokens";
 import { Card } from "../ui/anthropic";
 import { GhostButton, PrimaryButton } from "../ui/anthropic/Button";
 import SourcePlanPreview from "../SourcePlanPreview";
 import PlanViewport from "./PlanViewport";
-import { fetchRateLibrary, type RateRow } from "../../services/supabaseData";
-import type { StoredDetectedItem } from "../../lib/scanRecord";
+import SymbolMatchControls from "./SymbolMatchControls";
+import { fetchMyMembership, fetchRateLibrary, type RateRow } from "../../services/supabaseData";
+import { isMeasuredItem, type StoredDetectedItem } from "../../lib/scanRecord";
 import { computeQuoteTotals, formatAud } from "../../lib/quoteTotals";
 import {
   GROUP_LABEL,
@@ -29,6 +30,12 @@ import { legendFlags } from "../../lib/legendMatch";
 import { scanRecap, type DetectionCorrection } from "../../lib/reviewQueue";
 import { recallPlanContext } from "../../lib/planContext";
 import ConfidenceReviewQueue from "./ConfidenceReviewQueue";
+import { authIsDisabled } from "../../lib/authMode";
+import { canApproveMeasuredCounts, confirmTakeoffItem, loadDeviceCountRole } from "../../lib/countApproval";
+import { applyMeasuredMatches } from "../../lib/symbolMatch/apply";
+import type { SampleBox, SymbolHit } from "../../lib/symbolMatch/types";
+import { matchSymbols } from "../../utils/symbolMatchController";
+import { isPdfFile } from "../../lib/planPage";
 
 /** Slate that stays above 4.5:1 for white symbol text when a hit is rejected. */
 const REJECTED_MARK = "#475569";
@@ -60,6 +67,19 @@ export default function TakeoffWorkspace({
   const [addGroup, setAddGroup] = useState<TakeoffGroupId | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [priceDraft, setPriceDraft] = useState<Record<number, string>>({});
+  const [findMode, setFindMode] = useState(false);
+  const [rejectGroup, setRejectGroup] = useState(false);
+  const [planPage, setPlanPage] = useState(0);
+  const [matchStatus, setMatchStatus] = useState<"idle" | "searching" | "ready" | "error">("idle");
+  const [matchMessage, setMatchMessage] = useState("");
+  const [hits, setHits] = useState<Array<SymbolHit & { id: number; rejected: boolean }>>([]);
+  const [threshold, setThreshold] = useState(0.65);
+  const [draftBox, setDraftBox] = useState<SampleBox | null>(null);
+  const [matchTarget, setMatchTarget] = useState("new:gpo");
+  const [actorRole, setActorRole] = useState<string>(loadDeviceCountRole);
+  const [gateNote, setGateNote] = useState<string | null>(null);
+  const drawRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const planPageRef = useRef(0);
   const planRef = useRef<HTMLDivElement>(null);
   const addButtonRefs = useRef<Partial<Record<TakeoffGroupId, HTMLButtonElement | null>>>({});
 
@@ -81,6 +101,20 @@ export default function TakeoffWorkspace({
   useEffect(() => {
     if (addGroup) planRef.current?.focus();
   }, [addGroup]);
+
+  useEffect(() => {
+    if (findMode) planRef.current?.scrollIntoView({ block: "center" });
+  }, [findMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (authIsDisabled()) return undefined;
+    fetchMyMembership().then(result => {
+      const role = (result.data as { role?: string } | null)?.role;
+      if (!cancelled && role) setActorRole(role);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   const assemblies = loadAssemblies();
   const labourRate = loadLabourRate();
@@ -119,22 +153,167 @@ export default function TakeoffWorkspace({
     setAddGroup(null);
   }
 
-  function onPlanClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!addGroup) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = Math.min(96, Math.max(4, ((event.clientX - rect.left) / rect.width) * 100));
-    const y = Math.min(96, Math.max(4, ((event.clientY - rect.top) / rect.height) * 100));
-    placeAt(x, y);
-  }
-
   function cancelAdd() {
     const id = addGroup;
     setAddGroup(null);
     if (id) addButtonRefs.current[id]?.focus();
   }
 
+  const approver = canApproveMeasuredCounts(actorRole);
+  const pendingMeasured = priced.filter(item => item.measured && item.countApproval !== "approved" && item.status !== "rejected").length;
+
+  const onPageChange = useCallback((index: number) => {
+    if (planPageRef.current !== index) {
+      planPageRef.current = index;
+      setPlanPage(index);
+      setHits([]);
+      setDraftBox(null);
+      setMatchStatus("idle");
+      setMatchMessage("");
+      return;
+    }
+    setPlanPage(index);
+  }, []);
+
+  function confirmItem(id: number) {
+    const result = confirmTakeoffItem(priced, id, actorRole);
+    if (!result.allowed) {
+      setGateNote("A director or office admin approves measured counts.");
+      return;
+    }
+    setGateNote(null);
+    commit(result.items);
+  }
+
+  function toggleFind() {
+    setFindMode(current => !current);
+    setRejectGroup(false);
+    setAddGroup(null);
+    setPlanOpen(true);
+    setDraftBox(null);
+  }
+
+  function sheetPercent(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = Math.min(100, Math.max(0, ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 100));
+    const y = Math.min(100, Math.max(0, ((event.clientY - rect.top) / Math.max(rect.height, 1)) * 100));
+    return { x, y };
+  }
+
+  function onSheetPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest("button")) return;
+    if (!findMode && !rejectGroup && !addGroup) return;
+    const point = sheetPercent(event);
+    drawRef.current = { x: point.x, y: point.y, px: event.clientX, py: event.clientY };
+    if (!findMode && !rejectGroup) return;
+    event.stopPropagation();
+    setDraftBox({ x: point.x, y: point.y, w: 0, h: 0 });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onSheetPointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const start = drawRef.current;
+    if (!start) return;
+    const point = sheetPercent(event);
+    setDraftBox({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      w: Math.abs(point.x - start.x),
+      h: Math.abs(point.y - start.y),
+    });
+  }
+
+  function onSheetPointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    const start = drawRef.current;
+    drawRef.current = null;
+    if (!start) return;
+    const point = sheetPercent(event);
+    const moved = Math.hypot(event.clientX - start.px, event.clientY - start.py);
+    if (addGroup && !findMode && !rejectGroup) {
+      if (moved < 12) placeAt(Math.min(96, Math.max(4, point.x)), Math.min(96, Math.max(4, point.y)));
+      return;
+    }
+    const box: SampleBox = {
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      w: Math.abs(point.x - start.x),
+      h: Math.abs(point.y - start.y),
+    };
+    setDraftBox(null);
+    if (moved < 12 || box.w < 0.4 || box.h < 0.4) return;
+    if (rejectGroup) {
+      setHits(current => current.map(hit => {
+        const cx = hit.box.x + hit.box.w / 2;
+        const cy = hit.box.y + hit.box.h / 2;
+        const inside = cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h;
+        return inside ? { ...hit, rejected: true } : hit;
+      }));
+      return;
+    }
+    void runSearch(box);
+  }
+
+  async function runSearch(box: SampleBox) {
+    if (!file || !isPdfFile(file)) {
+      setMatchStatus("error");
+      setMatchMessage("Find all like this reads a PDF plan.");
+      return;
+    }
+    setMatchStatus("searching");
+    setMatchMessage("Searching this page…");
+    setHits([]);
+    try {
+      const bytes = await file.arrayBuffer();
+      const result = await matchSymbols(bytes, planPage, box);
+      const next = result.hits.map((hit, index) => ({ ...hit, id: index, rejected: false }));
+      setHits(next);
+      setMatchStatus("ready");
+      const visible = next.filter(hit => hit.confidence >= threshold).length;
+      setMatchMessage(visible === 0
+        ? "ElectraScan found no similar symbols in that box. Draw it a little tighter around the symbol."
+        : `ElectraScan found ${visible} similar symbols.`);
+    } catch {
+      setMatchStatus("error");
+      setMatchMessage("ElectraScan could not search this page. Draw the box again.");
+    }
+  }
+
+  const visibleHits = hits.filter(hit => hit.confidence >= threshold);
+  const keptHits = visibleHits.filter(hit => !hit.rejected);
+
+  function keepMatches() {
+    if (keptHits.length === 0) return;
+    const [kind, value] = matchTarget.split(":");
+    const target = kind === "existing"
+      ? { kind: "existing" as const, id: Number(value) }
+      : { kind: "new" as const, group: (value || "gpo") as TakeoffGroupId };
+    commit(applyMeasuredMatches(priced, { target, hits: keptHits, pageIndex: planPage, rates }));
+    setHits([]);
+    setMatchStatus("idle");
+    setFindMode(false);
+    setMatchMessage(`${keptHits.length} symbols kept. The count stays pending until a director or office admin approves it.`);
+    setGateNote("A director or office admin approves measured counts.");
+  }
+
+  function toggleKeptMark(itemId: number, index: number) {
+    commit(priced.map(item => {
+      if (item.id !== itemId || !item.marks?.[index] || item.marks[index].source !== "match") return item;
+      const marks = item.marks.map((mark, markIndex) => (
+        markIndex === index ? { ...mark, rejected: !mark.rejected } : mark
+      ));
+      return { ...item, marks, qty: marks.filter(mark => !mark.rejected).length };
+    }));
+  }
+
   function onWorkspaceKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
+      if (findMode || rejectGroup) {
+        event.preventDefault();
+        setFindMode(false);
+        setRejectGroup(false);
+        setDraftBox(null);
+        return;
+      }
       if (addGroup) {
         event.preventDefault();
         cancelAdd();
@@ -156,7 +335,7 @@ export default function TakeoffWorkspace({
     ? `Tap the plan to add a ${GROUP_LABEL[addGroup].replace(/s$/, "").toLowerCase()}, or press Enter. Escape cancels.`
     : "Pinch to zoom. Tap a symbol to select it.";
 
-  const planVisible = planOpen || addGroup != null;
+  const planVisible = planOpen || addGroup != null || findMode;
 
   function assignAssembly(itemId: number, assembly: Assembly) {
     commit(priced.map(row => row.id === itemId ? {
@@ -184,55 +363,155 @@ export default function TakeoffWorkspace({
         <span style={{ fontFamily: FONT.heading, fontSize: 13, fontWeight: 600 }}>Plan</span>
         <span style={{ fontSize: 12, color: C.textMuted }}>{addHint}</span>
       </div>
-      <PlanViewport>
+      <PlanViewport panEnabled={!findMode && !rejectGroup}>
       <div
         ref={planRef}
         className="es-plan-canvas"
         role="group"
         tabIndex={addGroup ? 0 : -1}
-        aria-label={addGroup ? `Plan, placing ${GROUP_LABEL[addGroup]}. Enter places the symbol. Escape cancels.` : "Plan"}
+        aria-label={findMode ? "Plan. Drag a box around one symbol." : addGroup ? `Plan, placing ${GROUP_LABEL[addGroup]}. Enter places the symbol. Escape cancels.` : "Plan"}
         style={{ position: "relative", background: C.bgSoft }}
-        onClick={onPlanClick}
       >
-        <SourcePlanPreview file={file} fileName={fileName} />
-        {priced.flatMap(item => (item.marks ?? []).slice(0, Math.max(item.qty, item.status === "rejected" ? 1 : 0)).map((mark, index) => {
-          const active = selectedId === item.id;
-          const rejected = item.status === "rejected";
-          return (
-            <button
-              key={`${item.id}-${index}`}
-              type="button"
-              aria-label={`${item.desc} symbol ${index + 1}${rejected ? ", rejected" : ""}`}
-              aria-pressed={active}
-              onClick={event => {
-                event.stopPropagation();
-                setSelectedId(item.id);
-              }}
-              style={{
-                position: "absolute",
-                left: `${mark.x}%`,
-                top: `${mark.y}%`,
-                transform: "translate(-50%, -50%)",
-                width: 44,
-                height: 44,
-                borderRadius: 99,
-                border: `2px solid ${active ? C.orange : rejected ? "#334155" : "#fff"}`,
-                background: rejected ? REJECTED_MARK : active ? C.orange : "#1f56e6",
-                color: "#fff",
-                fontSize: 10,
-                fontWeight: 700,
-                boxShadow: active ? "0 0 0 4px rgba(31,86,230,0.25)" : "0 1px 3px rgba(15,23,42,0.25)",
-              }}
-            >
-              {item.symbol.slice(0, 3)}
-            </button>
-          );
-        }))}
+        <SourcePlanPreview
+          file={file}
+          fileName={fileName}
+          onPageChange={onPageChange}
+          onSheetPointerDown={onSheetPointerDown}
+          onSheetPointerMove={onSheetPointerMove}
+          onSheetPointerUp={onSheetPointerUp}
+          overlay={(
+            <>
+              {priced.flatMap(item => (item.marks ?? []).map((mark, index) => {
+                const active = selectedId === item.id;
+                const rejected = item.status === "rejected" || mark.rejected === true;
+                const measured = mark.source === "match" && mark.box;
+                if (measured && mark.box) {
+                  return (
+                    <button
+                      key={`${item.id}-${index}`}
+                      type="button"
+                      aria-label={`${item.desc} match ${index + 1}${rejected ? ", dropped" : ""}`}
+                      aria-pressed={active}
+                      onClick={event => {
+                        event.stopPropagation();
+                        setSelectedId(item.id);
+                        toggleKeptMark(item.id, index);
+                      }}
+                      style={matchBoxStyle(mark.box, hitTone(mark.confidence ?? item.conf, rejected), rejected)}
+                    />
+                  );
+                }
+                if (item.status !== "rejected" && index >= Math.max(item.qty, 0)) return null;
+                return (
+                  <button
+                    key={`${item.id}-${index}`}
+                    type="button"
+                    aria-label={`${item.desc} symbol ${index + 1}${rejected ? ", rejected" : ""}`}
+                    aria-pressed={active}
+                    onClick={event => {
+                      event.stopPropagation();
+                      setSelectedId(item.id);
+                    }}
+                    style={{
+                      position: "absolute",
+                      left: `${mark.x}%`,
+                      top: `${mark.y}%`,
+                      transform: "translate(-50%, -50%)",
+                      width: 44,
+                      height: 44,
+                      borderRadius: 99,
+                      border: `2px solid ${active ? C.orange : rejected ? "#334155" : "#fff"}`,
+                      background: rejected ? REJECTED_MARK : active ? C.orange : "#1f56e6",
+                      color: "#fff",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      boxShadow: active ? "0 0 0 4px rgba(31,86,230,0.25)" : "0 1px 3px rgba(15,23,42,0.25)",
+                    }}
+                  >
+                    {item.symbol.slice(0, 3)}
+                  </button>
+                );
+              }))}
+              {visibleHits.map(hit => (
+                <button
+                  key={`hit-${hit.id}`}
+                  type="button"
+                  aria-pressed={hit.rejected}
+                  aria-label={hit.rejected ? "Dropped match. Tap to keep it." : `Similar symbol, ${Math.round(hit.confidence * 100)} percent. Tap to drop it.`}
+                  onClick={event => {
+                    event.stopPropagation();
+                    setHits(current => current.map(row => row.id === hit.id ? { ...row, rejected: !row.rejected } : row));
+                  }}
+                  style={matchBoxStyle(hit.box, hitTone(hit.confidence, hit.rejected), hit.rejected)}
+                />
+              ))}
+              {draftBox && draftBox.w > 0 && draftBox.h > 0 && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: `${draftBox.x}%`,
+                    top: `${draftBox.y}%`,
+                    width: `${draftBox.w}%`,
+                    height: `${draftBox.h}%`,
+                    border: `2px solid ${rejectGroup ? "#b45309" : C.orange}`,
+                    background: rejectGroup ? "rgba(180,83,9,0.12)" : "rgba(31,86,230,0.12)",
+                    pointerEvents: "none",
+                  }}
+                />
+              )}
+            </>
+          )}
+        />
       </div>
       </PlanViewport>
+      {(file || findMode) && (
+        <SymbolMatchControls
+          active={findMode}
+          status={matchStatus}
+          message={matchMessage}
+          threshold={threshold}
+          kept={keptHits.length}
+          rejectGroup={rejectGroup}
+          lines={[
+            ...GROUP_ORDER.filter(id => id !== "other").map(id => ({
+              id: `new:${id}`,
+              label: `New ${GROUP_LABEL[id].replace(/s$/, "")} line`,
+            })),
+            ...priced.filter(item => item.status !== "rejected").map(item => ({
+              id: `existing:${item.id}`,
+              label: item.desc,
+            })),
+          ]}
+          target={matchTarget}
+          canKeep={keptHits.length > 0}
+          onToggle={toggleFind}
+          onThreshold={value => {
+            setThreshold(value);
+            if (matchStatus === "ready") {
+              const count = hits.filter(hit => hit.confidence >= value && !hit.rejected).length;
+              setMatchMessage(`ElectraScan found ${count} similar symbols.`);
+            }
+          }}
+          onToggleRejectGroup={() => setRejectGroup(current => !current)}
+          onKeepAll={() => setHits(current => current.map(hit => (
+            hit.confidence >= threshold ? { ...hit, rejected: false } : hit
+          )))}
+          onTarget={setMatchTarget}
+          onKeep={keepMatches}
+        />
+      )}
       {selected && (
         <div className="es-plan-actions">
-          <button type="button" aria-label={`Confirm ${selected.desc} on the plan`} onClick={() => commit(setStatus(priced, selected.id, "confirmed"))} style={actionStyle(C.orange)}>Confirm</button>
+          <button
+            type="button"
+            aria-label={selected.measured && selected.countApproval !== "approved" && !approver ? `Pending approval for ${selected.desc}` : `Confirm ${selected.desc} on the plan`}
+            disabled={Boolean(selected.measured && selected.countApproval !== "approved" && !approver)}
+            onClick={() => confirmItem(selected.id)}
+            style={{ ...actionStyle(C.orange), opacity: selected.measured && selected.countApproval !== "approved" && !approver ? 0.55 : 1 }}
+          >
+            {selected.measured && selected.countApproval !== "approved" ? (approver ? "Approve count" : "Pending approval") : "Confirm"}
+          </button>
           <button type="button" aria-label={`Reject ${selected.desc} on the plan`} onClick={() => commit(setStatus(priced, selected.id, "rejected"))} style={actionStyle(C.textMuted, true)}>Reject</button>
         </div>
       )}
@@ -270,6 +549,12 @@ export default function TakeoffWorkspace({
             This workspace asks for {minVerifiedPct}% verified before a quote can be sent. This takeoff is {verified}%.
           </p>
         )}
+        {pendingMeasured > 0 && (
+          <p role="status" style={{ margin: "0 0 12px", color: C.amber, fontSize: 13 }}>
+            {pendingMeasured} measured {pendingMeasured === 1 ? "count is" : "counts are"} waiting for a director or office admin.
+            {gateNote ? ` ${gateNote}` : ""}
+          </p>
+        )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
           {GROUP_ORDER.filter(id => id !== "other").map(id => (
             <button
@@ -298,7 +583,7 @@ export default function TakeoffWorkspace({
           ))}
         </div>
         <ConfidenceReviewQueue
-          items={priced}
+          items={priced.filter(item => !item.measured)}
           flags={flags}
           onConfirm={(item, correction) => { void storeCorrection(correction); commit(setStatus(priced, item.id, "confirmed")); }}
           onReject={(item, correction) => { void storeCorrection(correction); commit(setStatus(priced, item.id, "rejected")); }}
@@ -391,11 +676,14 @@ export default function TakeoffWorkspace({
                       >
                         <div style={{ fontWeight: 600, textDecoration: rejected ? "line-through" : "none", overflowWrap: "anywhere" }}>{item.desc}</div>
                         <div style={{ fontSize: 12, color: C.textMuted }}>
-                          {STATUS_LABEL[item.status || "ai"]}
+                          {item.measured ? "Measured" : STATUS_LABEL[item.status || "ai"]}
+                          {item.measured && item.countApproval !== "approved" ? " · Pending approval" : ""}
+                          {item.measured && item.countApproval === "approved" ? " · Confirmed" : ""}
                           {item.rateCode ? ` · ${item.rateCode}` : ""}
                           {" · "}
                           {item.qty} × {row.priced ? `$${formatAud(row.quote.sellUnit, true)}` : "No price"}
                           {row.priced ? ` · $${formatAud(row.lineTotal, true)}` : ""}
+                          {item.measured && row.quote.source === "price-list" ? " · TLE price and labour" : ""}
                         </div>
                       </button>
                       <label htmlFor={countId} style={{ fontSize: 12, color: C.textMuted, flexShrink: 0 }}>
@@ -406,6 +694,7 @@ export default function TakeoffWorkspace({
                           type="number"
                           inputMode="numeric"
                           min={0}
+                          readOnly={isMeasuredItem(item)}
                           value={item.qty}
                           onChange={event => commit(setItemQty(priced, item.id, Number(event.target.value)))}
                           style={{ display: "block", width: 88, minHeight: 44, marginTop: 4, borderRadius: 8, border: `1px solid ${C.border}`, padding: "0 8px", fontSize: 16, background: C.bgCard }}
@@ -413,8 +702,14 @@ export default function TakeoffWorkspace({
                       </label>
                     </div>
                     <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-                      <button type="button" aria-label={`Confirm ${item.desc}`} onClick={() => commit(setStatus(priced, item.id, "confirmed"))} style={actionStyle(C.orange)}>
-                        Confirm
+                      <button
+                        type="button"
+                        aria-label={item.measured && item.countApproval !== "approved" && !approver ? `Pending approval for ${item.desc}` : `Confirm ${item.desc}`}
+                        disabled={Boolean(item.measured && item.countApproval !== "approved" && !approver)}
+                        onClick={() => confirmItem(item.id)}
+                        style={{ ...actionStyle(C.orange), opacity: item.measured && item.countApproval !== "approved" && !approver ? 0.55 : 1 }}
+                      >
+                        {item.measured && item.countApproval !== "approved" ? (approver ? "Approve count" : "Pending approval") : "Confirm"}
                       </button>
                       <button type="button" aria-label={`Reject ${item.desc}`} onClick={() => commit(setStatus(priced, item.id, "rejected"))} style={actionStyle(C.textMuted, true)}>
                         Reject
@@ -462,14 +757,21 @@ export default function TakeoffWorkspace({
       </Card>
       </div>
       {file && !addGroup && (
-        <button
-          type="button"
-          aria-expanded={planOpen}
-          onClick={() => setPlanOpen(open => !open)}
-          style={{ ...actionStyle(C.text, true), alignSelf: "flex-start" }}
-        >
-          {planOpen ? "Hide plan" : "View on plan"}
-        </button>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <button
+            type="button"
+            aria-expanded={planOpen}
+            onClick={() => setPlanOpen(open => !open)}
+            style={{ ...actionStyle(C.text, true), alignSelf: "flex-start" }}
+          >
+            {planOpen ? "Hide plan" : "View on plan"}
+          </button>
+          {!findMode && (
+            <button type="button" onClick={toggleFind} style={{ ...actionStyle(C.orange), alignSelf: "flex-start" }}>
+              Find all like this
+            </button>
+          )}
+        </div>
       )}
       {planVisible && (file || addGroup) ? planCard : null}
     </div>
@@ -517,6 +819,28 @@ const fieldStyle: React.CSSProperties = {
   background: C.bg,
   color: C.text,
 };
+
+function hitTone(confidence: number, rejected: boolean): string {
+  if (rejected) return "#64748b";
+  if (confidence >= 0.9) return "#1f56e6";
+  if (confidence >= 0.75) return "#0f766e";
+  return "#b45309";
+}
+
+function matchBoxStyle(box: { x: number; y: number; w: number; h: number }, color: string, rejected: boolean): React.CSSProperties {
+  return {
+    position: "absolute",
+    left: `${box.x + box.w / 2}%`,
+    top: `${box.y + box.h / 2}%`,
+    width: `max(44px, ${box.w}%)`,
+    height: `max(44px, ${box.h}%)`,
+    transform: "translate(-50%, -50%)",
+    border: `2px solid ${color}`,
+    borderRadius: 6,
+    background: rejected ? "rgba(100,116,139,0.18)" : "rgba(31,86,230,0.12)",
+    padding: 0,
+  };
+}
 
 function actionStyle(color: string, ghost = false): React.CSSProperties {
   return {

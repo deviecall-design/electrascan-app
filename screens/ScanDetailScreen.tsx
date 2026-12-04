@@ -105,6 +105,8 @@ interface DetectedItem extends ScanQuoteItem {
   status?: StoredDetectedItem["status"];
   group?: string;
   marks?: StoredDetectedItem["marks"];
+  measured?: boolean;
+  countApproval?: StoredDetectedItem["countApproval"];
   manualPrice?: boolean;
   materialUnit?: number;
   labourUnit?: number;
@@ -144,6 +146,8 @@ function toStored(items: DetectedItem[]): StoredDetectedItem[] {
     status: item.status,
     group: item.group,
     marks: item.marks,
+    ...(item.measured ? { measured: true as const } : {}),
+    ...(item.countApproval ? { countApproval: item.countApproval } : {}),
   }));
 }
 
@@ -560,6 +564,7 @@ function StepUpload({ onNext }: { onNext: (items: DetectedItem[], file: File) =>
   const [phaseMsg, setPhaseMsg] = useState<string>("Starting…");
   const [elapsed, setElapsed] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const openIntent = useRef<"detect" | "count">("detect");
 
   // A scan runs for minutes. Ticking the elapsed time is the clearest signal
   // that work is still happening — a static spinner reads as a hung page.
@@ -620,8 +625,13 @@ function StepUpload({ onNext }: { onNext: (items: DetectedItem[], file: File) =>
       setUploadState("error");
       return;
     }
+    if (openIntent.current === "count") {
+      openIntent.current = "detect";
+      onNext([], file);
+      return;
+    }
     runDetection(file);
-  }, [runDetection]);
+  }, [onNext, runDetection]);
 
   const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -791,9 +801,12 @@ function StepUpload({ onNext }: { onNext: (items: DetectedItem[], file: File) =>
       <p style={{ color: C.textMuted, fontStyle: "italic", margin: 0, maxWidth: 420 }}>
         PDF or PNG. ElectraScan AI will detect symbols, map them to your rate library, and draft a quote.
       </p>
-      <PrimaryButton onClick={() => fileInputRef.current?.click()}>
+      <PrimaryButton onClick={() => { openIntent.current = "detect"; fileInputRef.current?.click(); }}>
         Upload floor plan →
       </PrimaryButton>
+      <GhostButton onClick={() => { openIntent.current = "count"; fileInputRef.current?.click(); }}>
+        Count symbols on this plan
+      </GhostButton>
     </div>
   );
 }

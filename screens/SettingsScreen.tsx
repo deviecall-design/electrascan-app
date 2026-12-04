@@ -18,6 +18,7 @@ import {
   type TenantInvite,
 } from "../services/supabaseData";
 import { getActiveCompanyProfile } from "../services/companyProfile";
+import { loadDeviceCountRole, saveDeviceCountRole, type DeviceCountRole } from "../lib/countApproval";
 import { getCurrentTenantId, VESH_TENANT_ID } from "../lib/tenants";
 import { authIsDisabled } from "../lib/authMode";
 import { fetchWorkspaceSettings, saveWorkspaceSettings } from "../services/workspaceSettings";
@@ -214,6 +215,7 @@ export default function SettingsScreen() {
       </form>
 
       <TakeoffSettings />
+      <CountApprovalSettings />
 
       <PriceFileCard />
 
@@ -224,6 +226,47 @@ export default function SettingsScreen() {
       <AssembliesCard />
       <Footer />
     </div>
+  );
+}
+
+function CountApprovalSettings() {
+  const [role, setRole] = useState<DeviceCountRole>(loadDeviceCountRole);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Card style={{ maxWidth: 760, marginTop: 18 }}>
+      <form
+        onSubmit={event => {
+          event.preventDefault();
+          saveDeviceCountRole(role);
+          setSaved(true);
+        }}
+        style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}
+      >
+        <div style={{ fontFamily: FONT.heading, fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: C.textMuted }}>
+          Count approval
+        </div>
+        <p style={{ margin: 0, color: C.textMuted, fontSize: 14, lineHeight: 1.5 }}>
+          Measured symbol counts stay pending until a director or office admin approves them. On site, leave this as site staff.
+        </p>
+        <label style={{ fontSize: 13, color: C.textMuted }}>
+          Who uses this device
+          <select
+            aria-label="Who uses this device"
+            value={role}
+            onChange={event => setRole(event.target.value as DeviceCountRole)}
+            style={{ display: "block", width: "100%", minHeight: 44, marginTop: 6, borderRadius: RADIUS.md, border: `1px solid ${C.border}`, padding: "0 12px", fontSize: 16, background: C.bgCard }}
+          >
+            <option value="field">Site staff</option>
+            <option value="office_admin">Office admin</option>
+            <option value="director">Director</option>
+          </select>
+        </label>
+        <div>
+          <PrimaryButton type="submit">Save device role</PrimaryButton>
+        </div>
+        {saved && <p role="status" style={{ margin: 0, color: C.textMuted, fontSize: 14 }}>Saved on this device.</p>}
+      </form>
+    </Card>
   );
 }
 
