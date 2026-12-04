@@ -8,6 +8,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import RouteErrorBoundary from "../RouteErrorBoundary";
 import { authIsDisabled } from "../../lib/authMode";
 import {
   LayoutDashboard,
@@ -111,7 +112,9 @@ export default function DesktopShell() {
       <main className="es-main">
         <TopBar onMenu={() => setDrawerOpen(open => !open)} menuOpen={drawerOpen} />
         <div className="es-page">
-          <Outlet />
+          <RouteErrorBoundary>
+            <Outlet />
+          </RouteErrorBoundary>
         </div>
       </main>
       <nav className="es-bottom-nav" aria-label="Primary">

@@ -25,9 +25,11 @@
  */
 
 import React, { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import DesktopShell from "./components/desktop/DesktopShell";
 import JobFrame from "./components/desktop/JobFrame";
+import LazyOutlet, { RouteFallback } from "./components/LazyOutlet";
+import RouteErrorBoundary from "./components/RouteErrorBoundary";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { authIsDisabled, loadAuthMode } from "./lib/authMode";
 
@@ -48,27 +50,6 @@ const JobDocumentsTab = lazy(() => import("./screens/JobSections").then(mod => (
 const JobEstimateTab = lazy(() => import("./screens/JobSections").then(mod => ({ default: mod.JobEstimateTab })));
 const JobMilestonesTab = lazy(() => import("./screens/JobSections").then(mod => ({ default: mod.JobMilestonesTab })));
 const JobScopeTab = lazy(() => import("./screens/JobSections").then(mod => ({ default: mod.JobScopeTab })));
-
-function RouteFallback() {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      style={{ minHeight: 240, display: "grid", placeItems: "center", padding: 24, color: "#0f172a" }}
-    >
-      <p style={{ margin: 0, fontSize: 16 }}>Loading page</p>
-    </div>
-  );
-}
-
-function LazyOutlet() {
-  return (
-    <Suspense fallback={<RouteFallback />}>
-      <Outlet />
-    </Suspense>
-  );
-}
 
 function LoginGate() {
   if (authIsDisabled()) return <Navigate to="/dashboard" replace />;
@@ -107,6 +88,7 @@ export default function DesktopApp() {
   return (
     <AuthProvider>
     <BrowserRouter>
+    <RouteErrorBoundary>
       <Routes>
         <Route path="/login" element={<Suspense fallback={<RouteFallback />}><LoginGate /></Suspense>} />
         <Route path="/supplier/:token" element={<Suspense fallback={<RouteFallback />}><SupplierPortal /></Suspense>} />
@@ -139,6 +121,7 @@ export default function DesktopApp() {
           </Route>
         </Route>
       </Routes>
+    </RouteErrorBoundary>
     </BrowserRouter>
     </AuthProvider>
   );
