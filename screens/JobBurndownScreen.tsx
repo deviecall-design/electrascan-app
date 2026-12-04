@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { C } from "../components/desktop/tokens";
 import { PageHeader, Card, Footer } from "../components/ui/anthropic";
@@ -48,6 +49,8 @@ export default function JobBurndownScreen() {
   const [invoices, setInvoices] = useState<Array<{ id?: string; source_ref?: string | null; job_name?: string | null }>>([]);
   const [costs, setCosts] = useState<LedgerCost[]>([]);
   const [drawer, setDrawer] = useState<CostKind | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [actionNote, setActionNote] = useState<string | null>(null);
   const [gstMode, setGstMode] = useState<"ex" | "inc">("ex");
   const [openWeek, setOpenWeek] = useState<string | null>(null);
   const requestedTab = searchParams.get("tab");
@@ -293,6 +296,10 @@ export default function JobBurndownScreen() {
 
   function sendToFinance() {
     const profile = getActiveCompanyProfile();
+    if (!profile.email) {
+      setActionNote("Add a finance email before sending this report.");
+      return;
+    }
     const subject = `Project report · ${job.name || job.reference || "Job"}`;
     const body = [
       job.name,
@@ -303,47 +310,96 @@ export default function JobBurndownScreen() {
       `Claimed ${show(ledger.summary.claimedToDate)} (${claimedCount} of ${progressRows.length})`,
       `Contingency remaining ${show(contingLeft)} of ${show(contingency)}`,
     ].filter(Boolean).join("\n");
-    window.location.href = `mailto:${profile.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const link = document.createElement("a");
+    link.href = `mailto:${profile.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    link.rel = "noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setActionNote(`Opening an email to ${profile.email}.`);
   }
 
   async function exportLedger() {
-    const XLSX = await import("xlsx");
-    const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(ledgerRows(ledger.weeks)), "Ledger");
-    const buffer = XLSX.write(book, { bookType: "xlsx", type: "array" });
-    const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `${job.reference || "job"}-ledger.xlsx`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    try {
+      const XLSX = await import("xlsx");
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(ledgerRows(ledger.weeks)), "Ledger");
+      const buffer = XLSX.write(book, { bookType: "xlsx", type: "array" });
+      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `${job.reference || "job"}-ledger.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      setActionNote("Ledger downloaded.");
+    } catch (err) {
+      console.error("[ElectraScan] ledger export failed", err);
+      setActionNote("The spreadsheet could not be created.");
+    }
+  }
+
+  function exportPdf() {
+    setActionNote("Opening the print dialog so you can save a PDF.");
+    window.print();
+  }
+
+  function openDrawer(kind: CostKind) {
+    setDraftError(null);
+    setCostDraft({
+      date: today(),
+      roleId: "",
+      hours: "",
+      amount: "",
+      supplier: "TLE",
+      reference: "",
+      note: "",
+    });
+    setDrawer(kind);
   }
 
   async function saveDates(event: React.FormEvent) {
     event.preventDefault();
-    if (!schedule.start || !schedule.end || schedule.end < schedule.start) return;
+    if (!schedule.start || !schedule.end || schedule.end < schedule.start) {
+      setActionNote("Choose a start date and an end date after it.");
+      return;
+    }
     writeJson(`es-job-dates:${jobId}`, schedule);
     const res = await fetch("/api/beta/records?kind=schedules", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ job_id: jobId, start_on: schedule.start, end_on: schedule.end }),
     }).catch(() => null);
-    if (res && !res.ok) {
-      const body = await res.json().catch(() => ({}));
-      setMigrationNote(body.error || migrationNote);
+    if (!res) {
+      setActionNote("Dates saved in this browser. They will sync when the connection is back.");
+      return;
     }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      setActionNote(readableSaveError(body.error, "Those dates were not saved."));
+      return;
+    }
+    setActionNote("Dates saved.");
   }
 
   async function addCost(event: React.FormEvent) {
     event.preventDefault();
-    if (!drawer || !costDraft.date) return;
-    const card = loadLabourCard() || [];
+    if (!drawer) return;
+    if (!costDraft.date) {
+      setDraftError("Choose the date this cost was incurred.");
+      return;
+    }
+    const card = labourCard || loadLabourCard() || [];
     const role = card.find(item => item.id === costDraft.roleId) || defaultHourlyRole(card);
     const hours = Math.max(0, Number(costDraft.hours) || 0);
     const amount = drawer === "timesheet"
       ? priceTimesheet(hours, role, labourRate)
       : Math.max(0, Number(costDraft.amount) || 0);
-    if (!(amount > 0)) return;
+    if (!(amount > 0)) {
+      setDraftError(drawer === "timesheet" ? "Enter the hours so this timesheet can be priced from the rate card." : "Enter an amount ex GST.");
+      return;
+    }
     const entry: LedgerCost = {
       id: `local-${Date.now()}`,
       date: costDraft.date,
@@ -352,14 +408,17 @@ export default function JobBurndownScreen() {
       hours: drawer === "timesheet" ? hours : undefined,
       roleName: drawer === "timesheet" ? role?.name : undefined,
       supplier: drawer === "supplier" ? costDraft.supplier || "TLE" : undefined,
-      reference: costDraft.reference || undefined,
+      reference: drawer === "supplier" ? costDraft.reference || undefined : undefined,
       note: costDraft.note || undefined,
     };
     const next = [...costs, entry];
     setCosts(next);
     writeJson(`es-job-costs:${jobId}`, next);
     setDrawer(null);
-    await fetch("/api/beta/records?kind=costs", {
+    setDraftError(null);
+    setTab("burndown");
+    const savedLabel = entry.kind === "timesheet" ? "Timesheet saved. The burndown includes it." : entry.kind === "supplier" ? "TLE invoice saved. The burndown includes it." : "Other cost saved. The burndown includes it.";
+    const res = await fetch("/api/beta/records?kind=costs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -373,13 +432,19 @@ export default function JobBurndownScreen() {
         reference: entry.reference || null,
         note: entry.note || null,
       }),
-    }).catch(() => undefined);
+    }).catch(() => null);
+    if (!res || !res.ok) {
+      const body = res ? await res.json().catch(() => ({})) : {};
+      setActionNote(readableSaveError(body.error, `${savedLabel} It is stored in this browser until the job cost list accepts it.`));
+      return;
+    }
+    setActionNote(savedLabel);
   }
 
   async function submitClaim(row: { id: string; label: string; amount: number }) {
     const actor = await claimWriteContext();
     if (!actor.tenantId) {
-      setMigrationNote(actor.error);
+      setActionNote(actor.error || "This claim could not be submitted.");
       return;
     }
     const invRef = `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
@@ -398,10 +463,12 @@ export default function JobBurndownScreen() {
         ownerId: actor.ownerId,
       })),
     }).catch(() => null);
-    if (res && !res.ok) {
-      const body = await res.json().catch(() => ({}));
-      setMigrationNote(body.error || "The claim is saved in this browser until the claims migration is applied.");
+    if (!res || !res.ok) {
+      const body = res ? await res.json().catch(() => ({})) : {};
+      setActionNote(readableSaveError(body.error, `${row.label} is marked in this browser until the claim list accepts it.`));
+      return;
     }
+    setActionNote(`${row.label} submitted. It is marked on the burndown.`);
   }
 
   return (
@@ -420,7 +487,7 @@ export default function JobBurndownScreen() {
           <span style={{ background: "#0D1B2A", color: "#60A5FA", fontSize: 9, fontWeight: 700, padding: "2px 9px", borderRadius: 20, letterSpacing: "1.5px" }}>INTERNAL ONLY</span>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" onClick={() => window.print()} style={outlineBtn}>Export PDF</button>
+          <button type="button" onClick={exportPdf} style={outlineBtn}>Export PDF</button>
           <button type="button" onClick={sendToFinance} style={burndownTab}>Send to Finance</button>
         </div>
       </div>
@@ -428,6 +495,7 @@ export default function JobBurndownScreen() {
         {job.approved ? "Approved contract. Costs reduce what is left of that price." : "Projected. This estimate is not approved yet, so the baseline is the latest quote, not a signed contract."}
       </p>
       {migrationNote && <p style={{ color: C.amber }}>{migrationNote}</p>}
+      {actionNote && <p role="status" style={{ color: C.ink, background: C.bg, borderRadius: 12, padding: "12px 14px" }}>{actionNote}</p>}
       <ListQueryNotice listKey="costs" status={noticeForLedger(listState.costs, ledgerCostLines)} noun="job costs" emptyText="No job costs recorded yet." showEmpty={tab === "overview" || tab === "burndown" || tab === "hours" || tab === "overruns"} onRetry={() => setListAttempt(n => n + 1)} />
       <ListQueryNotice listKey="actuals" status={noticeForLedger(listState.actuals, ledgerCostLines)} noun="dated costs" emptyText="No dated costs recorded yet." showEmpty={tab === "overview" || tab === "burndown" || tab === "hours"} onRetry={() => setListAttempt(n => n + 1)} />
       <ListQueryNotice listKey="invoices" status={listState.invoices} noun="draft invoices" emptyText="No draft invoices yet." showEmpty={tab === "overview" || tab === "milestones"} onRetry={() => setListAttempt(n => n + 1)} />
@@ -436,9 +504,9 @@ export default function JobBurndownScreen() {
           <button type="button" aria-pressed={gstMode === "inc"} onClick={() => setGstMode(current => current === "ex" ? "inc" : "ex")} style={burndownTab}>
           {gstMode === "ex" ? "Show inc GST" : "Show ex GST"}
         </button>
-        <button type="button" onClick={() => setDrawer("timesheet")} style={quietBtn}>Add timesheet</button>
-        <button type="button" onClick={() => setDrawer("supplier")} style={quietBtn}>Add TLE invoice</button>
-        <button type="button" onClick={() => setDrawer("other")} style={quietBtn}>Add other cost</button>
+        <button type="button" onClick={() => openDrawer("timesheet")} style={quietBtn}>Add timesheet</button>
+        <button type="button" onClick={() => openDrawer("supplier")} style={quietBtn}>Add TLE invoice</button>
+        <button type="button" onClick={() => openDrawer("other")} style={quietBtn}>Add other cost</button>
         <button type="button" onClick={() => setTab("milestones")} style={quietBtn}>Milestones</button>
         <button type="button" onClick={() => void exportLedger()} style={quietBtn}>Export Excel</button>
       </div>
@@ -597,11 +665,12 @@ export default function JobBurndownScreen() {
                     </tr>
                     {open && (
                       <tr>
-                        <td colSpan={9} style={{ padding: 12, color: C.text }}>
+                        <td colSpan={9} style={{ padding: 12, color: C.text, whiteSpace: "normal" }}>
+                          <div style={lineWrap}>
                           <div style={{ fontWeight: 700, marginBottom: 6 }}>Costs</div>
                           {week.items.length === 0 && <div style={{ color: C.textMuted }}>No cost lines this week.</div>}
                           {week.items.map(item => (
-                            <div key={item.id}>
+                            <div key={item.id} style={{ overflowWrap: "anywhere" }}>
                               {item.date} · {item.kind} · {[item.roleName, item.supplier, item.note].filter(Boolean).join(" · ") || "Cost"} · {show(item.amount)}
                               {item.hours ? ` · ${item.hours}h` : ""}
                               {item.reference ? ` · ${item.reference}` : ""}
@@ -609,7 +678,8 @@ export default function JobBurndownScreen() {
                           ))}
                           <div style={{ fontWeight: 700, margin: "10px 0 6px" }}>Claims</div>
                           {countedClaims.length === 0 && <div style={{ color: C.textMuted }}>No invoiced or received claims this week.</div>}
-                          {countedClaims.map(item => <div key={item.id}>{item.label} · {item.status} · {show(item.amount)}</div>)}
+                          {countedClaims.map(item => <div key={item.id} style={{ overflowWrap: "anywhere" }}>{item.label} · {item.status} · {show(item.amount)}</div>)}
+                          </div>
                         </td>
                       </tr>
                     )}
@@ -632,7 +702,7 @@ export default function JobBurndownScreen() {
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <div style={{ fontWeight: 700 }}>Weekly timesheet</div>
-            <button type="button" onClick={() => setDrawer("timesheet")} style={quietBtn}>Submit timesheet</button>
+            <button type="button" onClick={() => openDrawer("timesheet")} style={quietBtn}>Submit timesheet</button>
           </div>
           <Card style={{ padding: 0, maxWidth: "100%", overflow: "hidden" }}>
             <div className="es-scroll-x" tabIndex={0} aria-label="Weekly timesheet">
@@ -752,23 +822,37 @@ export default function JobBurndownScreen() {
         </>
       )}
       {tab === "accounting" && <AccountingConnect />}
-      {drawer && (
-        <form onSubmit={event => void addCost(event)} style={{ position: "fixed", right: 0, top: 0, bottom: 0, width: "min(420px, 100%)", background: "#fff", borderLeft: `1px solid ${C.border}`, padding: 20, zIndex: 30, overflow: "auto" }}>
-          <h2 style={{ marginTop: 0 }}>{drawer === "timesheet" ? "Timesheet" : drawer === "supplier" ? "Supplier invoice" : "Other cost"}</h2>
-          <label style={labelStyle}>Date<input aria-label="Cost date" type="date" value={costDraft.date} onChange={event => setCostDraft(current => ({ ...current, date: event.target.value }))} style={fieldStyle} /></label>
+      {drawer && createPortal(
+        <div
+          className="es-cost-drawer"
+          role="presentation"
+          onMouseDown={() => setDrawer(null)}
+          style={{ position: "fixed", inset: 0, zIndex: 80, display: "flex", justifyContent: "flex-end", background: "rgba(15,23,42,0.45)" }}
+        >
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cost-drawer-title"
+          onMouseDown={event => event.stopPropagation()}
+          onSubmit={event => void addCost(event)}
+          className="es-cost-sheet"
+          style={{ width: "min(440px, 100%)", maxHeight: "100dvh", height: "100%", overflow: "auto", background: "#fff", boxSizing: "border-box", padding: "20px 20px calc(24px + env(safe-area-inset-bottom))" }}
+        >
+          <h2 id="cost-drawer-title" style={{ marginTop: 0 }}>{drawer === "timesheet" ? "Timesheet" : drawer === "supplier" ? "TLE invoice" : "Other cost"}</h2>
+          <label style={drawerLabel}>Date<input aria-label="Cost date" type="date" value={costDraft.date} onChange={event => setCostDraft(current => ({ ...current, date: event.target.value }))} style={drawerField} /></label>
           {drawer === "timesheet" && (
             <>
-              <label style={labelStyle}>Role
-                <select aria-label="Timesheet role" value={costDraft.roleId} onChange={event => setCostDraft(current => ({ ...current, roleId: event.target.value }))} style={fieldStyle}>
+              <label style={drawerLabel}>Role
+                <select aria-label="Timesheet role" value={costDraft.roleId} onChange={event => setCostDraft(current => ({ ...current, roleId: event.target.value }))} style={drawerField}>
                   <option value="">Default hourly role</option>
-                  {(loadLabourCard() || []).filter(role => role.chargeType === "hourly").map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
+                  {(labourCard || []).filter(role => role.chargeType === "hourly").map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
                 </select>
               </label>
-              <label style={labelStyle}>Hours<input aria-label="Timesheet hours" inputMode="decimal" value={costDraft.hours} onChange={event => setCostDraft(current => ({ ...current, hours: event.target.value }))} style={fieldStyle} /></label>
+              <label style={drawerLabel}>Hours<input aria-label="Timesheet hours" inputMode="decimal" value={costDraft.hours} onChange={event => setCostDraft(current => ({ ...current, hours: event.target.value }))} style={drawerField} /></label>
               <p style={{ margin: "4px 0 0", color: C.textMuted, fontSize: 13 }}>
-                Priced from the labour rate card
+                Priced from the labour rate card at the normal hourly rate
                 {(() => {
-                  const card = loadLabourCard() || [];
+                  const card = labourCard || [];
                   const role = card.find(item => item.id === costDraft.roleId) || defaultHourlyRole(card);
                   const amount = priceTimesheet(Number(costDraft.hours) || 0, role, labourRate);
                   return role ? ` · ${role.name} · ${show(amount)}` : ` · ${show(amount)}`;
@@ -778,17 +862,20 @@ export default function JobBurndownScreen() {
           )}
           {drawer === "supplier" && (
             <>
-              <label style={labelStyle}>Supplier<input aria-label="Supplier name" value={costDraft.supplier} onChange={event => setCostDraft(current => ({ ...current, supplier: event.target.value }))} style={fieldStyle} /></label>
-              <label style={labelStyle}>Reference<input aria-label="Invoice reference" value={costDraft.reference} onChange={event => setCostDraft(current => ({ ...current, reference: event.target.value }))} style={fieldStyle} /></label>
+              <label style={drawerLabel}>Supplier<input aria-label="Supplier name" value={costDraft.supplier} onChange={event => setCostDraft(current => ({ ...current, supplier: event.target.value }))} style={drawerField} /></label>
+              <label style={drawerLabel}>Reference<input aria-label="Invoice reference" value={costDraft.reference} onChange={event => setCostDraft(current => ({ ...current, reference: event.target.value }))} style={drawerField} /></label>
             </>
           )}
-          {drawer !== "timesheet" && <label style={labelStyle}>Amount ex GST<input aria-label="Cost amount" inputMode="decimal" value={costDraft.amount} onChange={event => setCostDraft(current => ({ ...current, amount: event.target.value }))} style={fieldStyle} /></label>}
-          <label style={labelStyle}>Note<input aria-label="Cost note" value={costDraft.note} onChange={event => setCostDraft(current => ({ ...current, note: event.target.value }))} style={fieldStyle} /></label>
-          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          {drawer !== "timesheet" && <label style={drawerLabel}>Amount ex GST<input aria-label="Cost amount" inputMode="decimal" value={costDraft.amount} onChange={event => setCostDraft(current => ({ ...current, amount: event.target.value }))} style={drawerField} /></label>}
+          <label style={drawerLabel}>Note<input aria-label="Cost note" value={costDraft.note} onChange={event => setCostDraft(current => ({ ...current, note: event.target.value }))} style={drawerField} /></label>
+          {draftError && <p role="alert" style={{ color: C.red, margin: "8px 0 0" }}>{draftError}</p>}
+          <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
             <PrimaryButton type="submit">Save cost</PrimaryButton>
             <button type="button" onClick={() => setDrawer(null)} style={quietBtn}>Cancel</button>
           </div>
         </form>
+        </div>,
+        document.body,
       )}
       <Footer />
     </div>
@@ -855,6 +942,13 @@ function statusTone(status: ReportClaimStatus): string {
   if (status === "ready") return C.amber;
   if (status === "invoiced" || status === "invoiced-draft") return C.orange;
   return C.textMuted;
+}
+
+function readableSaveError(text: unknown, fallback: string): string {
+  const message = typeof text === "string" ? text.trim() : "";
+  if (!message) return fallback;
+  if (/duplicate key|unique constraint/i.test(message)) return "That is already saved. Change it and save again.";
+  return message.length > 180 ? fallback : message;
 }
 
 function today(): string {
@@ -950,7 +1044,9 @@ const burndownTab: React.CSSProperties = {
   fontWeight: 700,
   textDecoration: "none",
 };
+const lineWrap: React.CSSProperties = { whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "calc(100vw - 64px)" };
 const labelStyle: React.CSSProperties = { fontSize: 13, color: C.textMuted };
+const drawerLabel: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, marginTop: 10, fontSize: 13, color: C.textMuted };
 const fieldStyle: React.CSSProperties = {
   minHeight: 44,
   borderRadius: 10,
@@ -960,3 +1056,4 @@ const fieldStyle: React.CSSProperties = {
   background: C.bg,
   color: C.text,
 };
+const drawerField: React.CSSProperties = { ...fieldStyle, width: "100%", boxSizing: "border-box" };
