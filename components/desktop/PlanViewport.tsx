@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
  * Pinch-zoom and one-finger pan for the plan. A tap that does not drag
  * still reaches the symbol buttons and the plan's add handler.
  */
-export default function PlanViewport({ children }: { children: React.ReactNode }) {
+export default function PlanViewport({ children, panEnabled = true }: { children: React.ReactNode; panEnabled?: boolean }) {
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef({ dist: 0, moved: false });
@@ -14,6 +14,7 @@ export default function PlanViewport({ children }: { children: React.ReactNode }
   }
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (!panEnabled) return;
     if ((event.target as HTMLElement).closest("button")) return;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     gesture.current.moved = false;

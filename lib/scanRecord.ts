@@ -5,9 +5,30 @@
 
 export type DetectionStatus = "ai" | "confirmed" | "added" | "rejected";
 
+/** Where a plan mark came from. Guessed pins are only a stand-in until a real count exists. */
+export type MarkSource = "match" | "manual" | "guess";
+
+export type CountApproval = "pending" | "approved";
+
+/** A box on the page, in percent. Origin is the top-left. */
+export interface PlanBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface PlanMark {
   x: number;
   y: number;
+  /** 0-based page on the plan set. */
+  page?: number;
+  box?: PlanBox;
+  source?: MarkSource;
+  /** 0–1, from symbol match. */
+  confidence?: number;
+  /** Dropped by the user. It stays visible and does not count. */
+  rejected?: boolean;
 }
 
 export interface StoredDetectedItem {
@@ -35,6 +56,10 @@ export interface StoredDetectedItem {
   group?: string;
   /** One plan position per counted symbol. Percent of the preview, 0–100. */
   marks?: PlanMark[];
+  /** Counted from a symbol match on the plan. Quantity follows the kept marks. */
+  measured?: boolean;
+  /** Measured counts stay pending until a director or office admin approves them. */
+  countApproval?: CountApproval;
   /** Unit of measure, such as ea. */
   unit?: string;
   /** Contractor note from the estimate or an Excel round-trip. */
@@ -80,6 +105,17 @@ function num(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+function readBox(raw: unknown): PlanBox | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const box = raw as Record<string, unknown>;
+  const x = num(box.x);
+  const y = num(box.y);
+  const w = num(box.w);
+  const h = num(box.h);
+  if (x == null || y == null || w == null || h == null) return undefined;
+  return { x, y, w, h };
+}
+
 function readMarks(raw: unknown[]): PlanMark[] {
   const marks: PlanMark[] = [];
   raw.forEach(entry => {
@@ -88,9 +124,23 @@ function readMarks(raw: unknown[]): PlanMark[] {
     const x = num(mark.x);
     const y = num(mark.y);
     if (x == null || y == null) return;
-    marks.push({ x, y });
+    const source = mark.source === "match" || mark.source === "manual" || mark.source === "guess" ? mark.source : undefined;
+    const box = readBox(mark.box);
+    marks.push({
+      x,
+      y,
+      ...(num(mark.page) != null ? { page: num(mark.page) } : {}),
+      ...(box ? { box } : {}),
+      ...(source ? { source } : {}),
+      ...(num(mark.confidence) != null ? { confidence: num(mark.confidence) } : {}),
+      ...(mark.rejected === true ? { rejected: true } : {}),
+    });
   });
   return marks;
+}
+
+export function isMeasuredItem(item: { measured?: boolean; marks?: PlanMark[] }): boolean {
+  return Boolean(item.measured) || (item.marks ?? []).some(mark => mark.source === "match");
 }
 
 export function readDetectedItems(raw: unknown): StoredDetectedItem[] {
@@ -131,6 +181,10 @@ export function readDetectedItems(raw: unknown): StoredDetectedItem[] {
         : {}),
       ...(typeof record.group === "string" ? { group: record.group } : {}),
       ...(Array.isArray(record.marks) ? { marks: readMarks(record.marks) } : {}),
+      ...(record.measured === true ? { measured: true } : {}),
+      ...(record.countApproval === "pending" || record.countApproval === "approved"
+        ? { countApproval: record.countApproval }
+        : {}),
       ...(typeof record.unit === "string" ? { unit: record.unit } : {}),
       ...(typeof record.notes === "string" ? { notes: record.notes } : {}),
     });

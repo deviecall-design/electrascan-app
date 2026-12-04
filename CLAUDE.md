@@ -1,22 +1,22 @@
 # ElectraScan — Claude Code Rules
 
 ## Production Branch
-**`feat/electrascan-desktop-v2` is the production branch. Vercel deploys it.**
+**`main` is the production branch. Vercel deploys it** to https://electrascan-app.vercel.app.
 
 ## Non-Negotiable: Ship Before You Stop
-Every session MUST end with work merged or PR'd to `feat/electrascan-desktop-v2`.
+Every session MUST end with work merged or PR'd to `main`.
 
 Do not close a session with completed work sitting on a sub-branch. If you built it, it ships.
 
 End-of-session checklist:
 1. Commit all work
-2. Merge or PR to `feat/electrascan-desktop-v2`
-3. Confirm Vercel deployment is green before closing
+2. Open a PR against `main`
+3. Confirm the Vercel deployment is green before closing
 
 ## Branch Strategy
-- Production: `feat/electrascan-desktop-v2` → deploys to electrascan-app.vercel.app
-- Feature work: branch off `feat/electrascan-desktop-v2`, merge back before session ends
-- Do NOT commit to `main` — it is stale and not monitored
+- Production: `main` → deploys to electrascan-app.vercel.app
+- Feature work: branch off `main`, and open the PR back to `main` before the session ends
+- `feat/electrascan-desktop-v2` is not the production branch
 
 ## Supabase
 - Project ref: `zxeznkuodpseijkvjwxa`

@@ -5,20 +5,26 @@ import { mupdfController } from "../utils/mupdfController";
 import { isPdfFile, planPageLabel } from "../lib/planPage";
 
 /**
- * Detect-step drawing: the uploaded PDF rendered with MuPDF (same engine as
- * BlueprintCanvas / the Apr 2026 takeoff canvas).
- *
- * Bisect: 13 May production (fc11733) mounted App.tsx against the real file.
- * 27 May merge 576d75e switched index.tsx to DesktopApp's fake OFFICE A SVG.
- * Pins still have no vision x/y — this restores the drawing, not a symbol map.
+ * Detect-step drawing: the uploaded PDF rendered with MuPDF.
+ * Symbol boxes are drawn in the overlay, in the same percent space as this canvas.
  */
 
 export default function SourcePlanPreview({
   file,
   fileName,
+  overlay,
+  onPageChange,
+  onSheetPointerDown,
+  onSheetPointerMove,
+  onSheetPointerUp,
 }: {
   file: File | null;
   fileName?: string;
+  overlay?: React.ReactNode;
+  onPageChange?: (pageIndex: number, pageCount: number) => void;
+  onSheetPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSheetPointerMove?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSheetPointerUp?: (event: React.PointerEvent<HTMLDivElement>) => void;
 }) {
   if (!file) {
     return (
@@ -37,13 +43,74 @@ export default function SourcePlanPreview({
   }
 
   if (!isPdfFile(file)) {
-    return <ImagePreview file={file} fileName={fileName} />;
-  }
-
-  return <MuPdfPreview file={file} fileName={fileName} />;
+  return (
+    <ImagePreview
+      file={file}
+      fileName={fileName}
+      overlay={overlay}
+      onSheetPointerDown={onSheetPointerDown}
+      onSheetPointerMove={onSheetPointerMove}
+      onSheetPointerUp={onSheetPointerUp}
+    />
+  );
 }
 
-function ImagePreview({ file, fileName }: { file: File; fileName?: string }) {
+  return (
+    <MuPdfPreview
+      file={file}
+      fileName={fileName}
+      overlay={overlay}
+      onPageChange={onPageChange}
+      onSheetPointerDown={onSheetPointerDown}
+      onSheetPointerMove={onSheetPointerMove}
+      onSheetPointerUp={onSheetPointerUp}
+    />
+  );
+}
+
+function Sheet({
+  children,
+  overlay,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+}: {
+  children: React.ReactNode;
+  overlay?: React.ReactNode;
+  onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerMove?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerUp?: (event: React.PointerEvent<HTMLDivElement>) => void;
+}) {
+  return (
+    <div
+      className="es-plan-sheet"
+      style={{ position: "relative" }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      {children}
+      {overlay}
+    </div>
+  );
+}
+
+function ImagePreview({
+  file,
+  fileName,
+  overlay,
+  onSheetPointerDown,
+  onSheetPointerMove,
+  onSheetPointerUp,
+}: {
+  file: File;
+  fileName?: string;
+  overlay?: React.ReactNode;
+  onSheetPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSheetPointerMove?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSheetPointerUp?: (event: React.PointerEvent<HTMLDivElement>) => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     const next = URL.createObjectURL(file);
@@ -53,17 +120,40 @@ function ImagePreview({ file, fileName }: { file: File; fileName?: string }) {
   if (!url) return null;
   return (
     <div>
-      <img
-        src={url}
-        alt={fileName ?? file.name}
-        style={{ width: "100%", display: "block" }}
-      />
+      <Sheet
+        overlay={overlay}
+        onPointerDown={onSheetPointerDown}
+        onPointerMove={onSheetPointerMove}
+        onPointerUp={onSheetPointerUp}
+      >
+        <img
+          src={url}
+          alt={fileName ?? file.name}
+          style={{ width: "100%", display: "block" }}
+        />
+      </Sheet>
       <Footer label={planPageLabel(fileName ?? file.name, 0, 1)} />
     </div>
   );
 }
 
-function MuPdfPreview({ file, fileName }: { file: File; fileName?: string }) {
+function MuPdfPreview({
+  file,
+  fileName,
+  overlay,
+  onPageChange,
+  onSheetPointerDown,
+  onSheetPointerMove,
+  onSheetPointerUp,
+}: {
+  file: File;
+  fileName?: string;
+  overlay?: React.ReactNode;
+  onPageChange?: (pageIndex: number, pageCount: number) => void;
+  onSheetPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSheetPointerMove?: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSheetPointerUp?: (event: React.PointerEvent<HTMLDivElement>) => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageCount, setPageCount] = useState(0);
@@ -113,6 +203,10 @@ function MuPdfPreview({ file, fileName }: { file: File; fileName?: string }) {
     };
   }, [file, pageIndex, pageCount, error]);
 
+  useEffect(() => {
+    if (pageCount > 0) onPageChange?.(pageIndex, pageCount);
+  }, [pageIndex, pageCount, onPageChange]);
+
   const label = planPageLabel(fileName ?? file.name, pageIndex, pageCount || 1);
 
   if (error && embedUrl) {
@@ -131,12 +225,17 @@ function MuPdfPreview({ file, fileName }: { file: File; fileName?: string }) {
 
   return (
     <div>
-      <div style={{ backgroundColor: "#fff" }}>
+      <Sheet
+        overlay={overlay}
+        onPointerDown={onSheetPointerDown}
+        onPointerMove={onSheetPointerMove}
+        onPointerUp={onSheetPointerUp}
+      >
         <canvas
           ref={canvasRef}
-          style={{ display: "block", width: "100%", height: "auto" }}
+          style={{ display: "block", width: "100%", height: "auto", background: "#fff" }}
         />
-      </div>
+      </Sheet>
       <div
         style={{
           padding: "8px 14px",

@@ -72,6 +72,7 @@ export function priceItem(
     labourUnit?: number;
     manualPrice?: boolean;
     qty?: number;
+    measured?: boolean;
   },
   rates: RateLike[] = [],
   assemblies: Assembly[] = [],
@@ -81,6 +82,32 @@ export function priceItem(
 ): QuotePrice {
   if (item.manualPrice && typeof item.unitPrice === "number" && item.unitPrice > 0) {
     return storedPrice(item);
+  }
+  // A measured count uses the contractor's TLE price for materials and the
+  // role on the labour card for labour, even when a rate code is also filled in.
+  if (item.measured) {
+    const listed = findContractorPrice(item, priceList, assemblies);
+    if (listed) {
+      const assembly = matchAssembly(item, assemblies);
+      const materialUnit = round(listed.cost);
+      const worked = labourCost({
+        hours: assembly?.labourHours,
+        roleId: assembly?.labourRoleId,
+        mix: assembly?.labourMix,
+        card,
+        fallbackRate: labourRate,
+      });
+      return {
+        materialUnit,
+        labourUnit: worked.amount,
+        labourHours: worked.hours,
+        sellUnit: round(materialUnit + worked.amount),
+        source: "price-list",
+        assemblyId: assembly?.id ?? listed.assemblyId ?? null,
+        assemblyName: assembly?.name ?? null,
+        labourLines: worked.lines,
+      };
+    }
   }
   const code = (item.rateCode || "").trim().toLowerCase();
   if (code) {

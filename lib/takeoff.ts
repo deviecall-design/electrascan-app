@@ -4,7 +4,7 @@
  * Prices come from the rate library when a row matches; nothing here is a supplier price.
  */
 
-import type { DetectionStatus, PlanMark, StoredDetectedItem } from "./scanRecord";
+import { isMeasuredItem, type DetectionStatus, type PlanMark, type StoredDetectedItem } from "./scanRecord";
 import { computeQuoteTotals, lineTotal, roundCents, type QuoteTotals } from "./quoteTotals";
 
 export type TakeoffGroupId = "gpo" | "downlight" | "data" | "smoke" | "switchboard" | "other";
@@ -82,12 +82,24 @@ function asPercent(value: number, span: number): number {
   return Math.min(96, Math.max(4, (value / span) * 100));
 }
 
+function copyMark(mark: PlanMark): PlanMark {
+  return {
+    x: asPercent(mark.x, 500),
+    y: asPercent(mark.y, 360),
+    ...(mark.page != null ? { page: mark.page } : {}),
+    ...(mark.box ? { box: { ...mark.box } } : {}),
+    ...(mark.source ? { source: mark.source } : {}),
+    ...(mark.confidence != null ? { confidence: mark.confidence } : {}),
+    ...(mark.rejected ? { rejected: true } : {}),
+  };
+}
+
 function marksFor(item: StoredDetectedItem, qty: number): PlanMark[] {
+  if (isMeasuredItem(item)) {
+    return (item.marks ?? []).map(copyMark);
+  }
   if (Array.isArray(item.marks) && item.marks.length > 0) {
-    return item.marks.slice(0, Math.max(qty, item.marks.length)).map(mark => ({
-      x: asPercent(mark.x, 500),
-      y: asPercent(mark.y, 360),
-    }));
+    return item.marks.slice(0, Math.max(qty, item.marks.length)).map(copyMark);
   }
   const baseX = asPercent(item.x || 18, 500);
   const baseY = asPercent(item.y || 22, 360);
@@ -95,6 +107,7 @@ function marksFor(item: StoredDetectedItem, qty: number): PlanMark[] {
   return Array.from({ length: count }, (_, index) => ({
     x: Math.min(94, baseX + (index % 5) * 6),
     y: Math.min(92, baseY + Math.floor(index / 5) * 8),
+    source: "guess" as const,
   }));
 }
 
@@ -103,6 +116,21 @@ export function normaliseTakeoff(items: StoredDetectedItem[]): StoredDetectedIte
     const qty = Math.max(0, Math.round(item.qty));
     const group = groupForItem(item);
     const status: DetectionStatus = item.status ?? "ai";
+    if (isMeasuredItem(item)) {
+      const marks = marksFor(item, qty);
+      const kept = marks.filter(mark => !mark.rejected);
+      return {
+        ...item,
+        qty: kept.length,
+        group,
+        status,
+        measured: true,
+        countApproval: item.countApproval ?? "pending",
+        marks,
+        x: kept[0]?.x ?? item.x,
+        y: kept[0]?.y ?? item.y,
+      };
+    }
     const marks = marksFor(item, status === "rejected" ? Math.max(qty, 1) : qty);
     return {
       ...item,
@@ -235,6 +263,10 @@ export function setItemQty(items: StoredDetectedItem[], id: number, qty: number)
   const next = Math.max(0, Math.round(qty));
   return items.map(item => {
     if (item.id !== id) return item;
+    if (isMeasuredItem(item)) {
+      const kept = (item.marks ?? []).filter(mark => !mark.rejected).length;
+      return { ...item, qty: kept };
+    }
     const marks = [...(item.marks ?? [])];
     while (marks.length < next) {
       const last = marks[marks.length - 1] ?? { x: item.x || 20, y: item.y || 20 };
