@@ -1,0 +1,43 @@
+.jobs-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.jobs-stat-value {
+  font-weight: 800;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.jobs-stat-label {
+  font-size: 10px;
+  color: var(--es-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 480px) {
+  .jobs-stats {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .jobs-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--es-border);
+  }
+
+  .jobs-stat-label {
+    font-size: 12px;
+  }
+
+  .jobs-stat-value {
+    text-align: right;
+  }
+}

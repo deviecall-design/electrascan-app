@@ -36,8 +36,8 @@ export default function JobBurndownScreen() {
   const [searchParams] = useSearchParams();
   const jobId = decodeURIComponent(params.jobKey || "");
   const embedded = Boolean(useOutletContext<{ embedded?: boolean } | undefined>()?.embedded);
-  const { data: scans, loading, error } = useSupabaseQuery(fetchScans);
-  const { data: estimates, loading: estimatesLoading } = useSupabaseQuery(fetchEstimates);
+  const { data: scans, loading, error, reload: reloadScans } = useSupabaseQuery(fetchScans);
+  const { data: estimates, loading: estimatesLoading, error: estimatesError, reload: reloadEstimates } = useSupabaseQuery(fetchEstimates);
   const assemblies = loadAssemblies();
   const labourRate = loadLabourRate();
   const [labourCard, setLabourCard] = useState<LabourRole[] | null>(() => loadLabourCard());
@@ -404,9 +404,26 @@ export default function JobBurndownScreen() {
     }
   }
 
+  const jobPending = loading || estimatesLoading;
+  const jobFailed = error || estimatesError;
+  if (jobPending || jobFailed) {
+    return (
+      <div className="anim-in">
+        <QueryBanner
+          loading={jobPending}
+          error={jobFailed}
+          noun="the job"
+          onRetry={() => {
+            reloadScans();
+            reloadEstimates();
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="anim-in">
-      <QueryBanner loading={loading || estimatesLoading} error={error} noun="the job" />
       {!embedded && (
         <PageHeader
           crumb="Jobs"
