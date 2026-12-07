@@ -3,7 +3,7 @@
  * No sample weeks. Planned lines are the quote spread from the job's own dates.
  */
 
-import { computeQuoteTotals } from "./quoteTotals";
+import { computeQuoteTotals, roundCents } from "./quoteTotals";
 
 export interface ActualEntry {
   id?: string;
@@ -103,13 +103,20 @@ export function burndownWeeks(input: {
 }
 
 export function paymentSchedule(contract: number): Omit<BurndownMilestone, "status" | "invoiceId">[] {
-  return SHARES.map(([id, label, description, share]) => ({
+  const safe = roundCents(Math.max(0, Number(contract) || 0));
+  const rows = SHARES.map(([id, label, description, share]) => ({
     id,
     label,
     description,
     pct: Math.round(share * 100),
-    amount: Math.round(contract * share),
+    amount: roundCents(safe * share),
   }));
+  const drift = roundCents(rows.reduce((sum, row) => sum + row.amount, 0) - safe);
+  if (rows.length && drift) {
+    const last = rows[rows.length - 1];
+    rows[rows.length - 1] = { ...last, amount: roundCents(last.amount - drift) };
+  }
+  return rows;
 }
 
 export function milestoneStatus(input: {
