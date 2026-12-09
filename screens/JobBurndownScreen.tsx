@@ -27,6 +27,7 @@ import { burnPercent, milestoneWeekIndex, paymentSchedule, type ActualEntry } fr
 import { claimedMilestone, milestoneWarning, reportClaimStatus, REPORT_STATUS_LABEL, showOverrunAlert, type ReportClaimStatus } from "../lib/reportMilestone";
 import AccountingConnect from "../components/desktop/AccountingConnect";
 import { formatAud, roundCents } from "../lib/quoteTotals";
+import { costFieldValue, parseCostAmount } from "../lib/costAmount";
 
 interface Schedule {
   start: string;
@@ -396,10 +397,10 @@ export default function JobBurndownScreen() {
     }
     const card = labourCard || loadLabourCard() || [];
     const role = card.find(item => item.id === costDraft.roleId) || defaultHourlyRole(card);
-    const hours = Math.max(0, Number(costDraft.hours) || 0);
+    const hours = parseCostAmount(costDraft.hours);
     const amount = drawer === "timesheet"
-      ? priceTimesheet(hours, role, labourRate)
-      : Math.max(0, Number(costDraft.amount) || 0);
+      ? priceTimesheet(hours ?? 0, role, labourRate)
+      : (parseCostAmount(costDraft.amount) ?? 0);
     if (!(amount > 0)) {
       setDraftError(drawer === "timesheet" ? "Enter the hours so this timesheet can be priced from the rate card." : "Enter an amount ex GST.");
       return;
@@ -409,7 +410,7 @@ export default function JobBurndownScreen() {
       date: costDraft.date,
       kind: drawer,
       amount,
-      hours: drawer === "timesheet" ? hours : undefined,
+      hours: drawer === "timesheet" ? hours ?? undefined : undefined,
       roleName: drawer === "timesheet" ? role?.name : undefined,
       supplier: drawer === "supplier" ? costDraft.supplier || "TLE" : undefined,
       reference: drawer === "supplier" ? costDraft.reference || undefined : undefined,
@@ -856,14 +857,15 @@ export default function JobBurndownScreen() {
                   {(labourCard || []).filter(role => role.chargeType === "hourly").map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
                 </select>
               </label>
-              <label style={drawerLabel}>Hours<input aria-label="Timesheet hours" inputMode="decimal" value={costDraft.hours} onChange={event => setCostDraft(current => ({ ...current, hours: event.target.value }))} style={drawerField} /></label>
+              <label style={drawerLabel}>Hours<input aria-label="Timesheet hours" inputMode="decimal" autoComplete="off" value={costDraft.hours} onChange={event => setCostDraft(current => ({ ...current, hours: costFieldValue(event.target.value) }))} style={drawerField} /></label>
               <p style={{ margin: "4px 0 0", color: C.textMuted, fontSize: 13 }}>
                 Priced from the labour rate card at the normal hourly rate
                 {(() => {
                   const card = labourCard || [];
                   const role = card.find(item => item.id === costDraft.roleId) || defaultHourlyRole(card);
-                  const amount = priceTimesheet(Number(costDraft.hours) || 0, role, labourRate);
-                  return role ? ` · ${role.name} · ${show(amount)}` : ` · ${show(amount)}`;
+                  const amount = priceTimesheet(parseCostAmount(costDraft.hours) ?? 0, role, labourRate);
+                  const priced = `$${formatAud(amount)}`;
+                  return role ? ` · ${role.name} · ${priced}` : ` · ${priced}`;
                 })()}
               </p>
             </>
@@ -874,7 +876,7 @@ export default function JobBurndownScreen() {
               <label style={drawerLabel}>Reference<input aria-label="Invoice reference" value={costDraft.reference} onChange={event => setCostDraft(current => ({ ...current, reference: event.target.value }))} style={drawerField} /></label>
             </>
           )}
-          {drawer !== "timesheet" && <label style={drawerLabel}>Amount ex GST<input aria-label="Cost amount" inputMode="decimal" value={costDraft.amount} onChange={event => setCostDraft(current => ({ ...current, amount: event.target.value }))} style={drawerField} /></label>}
+          {drawer !== "timesheet" && <label style={drawerLabel}>Amount<input aria-label="Amount" inputMode="decimal" autoComplete="off" value={costDraft.amount} onChange={event => setCostDraft(current => ({ ...current, amount: costFieldValue(event.target.value) }))} style={drawerField} /></label>}
           <label style={drawerLabel}>Note<input aria-label="Cost note" value={costDraft.note} onChange={event => setCostDraft(current => ({ ...current, note: event.target.value }))} style={drawerField} /></label>
           {draftError && <p role="alert" style={{ color: C.red, margin: "8px 0 0" }}>{draftError}</p>}
           <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>

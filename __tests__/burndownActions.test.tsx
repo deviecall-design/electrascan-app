@@ -130,7 +130,8 @@ describe("project report actions", () => {
     fireEvent.change(screen.getByLabelText("Timesheet hours"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Cost date"), { target: { value: "2026-11-03" } });
     fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify timesheet" } });
-    expect(screen.getByText(/Tradesman · \$280\.00 ex GST/)).toBeInTheDocument();
+    expect(screen.getByText(/Tradesman · \$280\.00$/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/ex GST/);
     expect(screen.queryByText(/\$560\.00/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Save cost" }));
@@ -153,7 +154,7 @@ describe("project report actions", () => {
     await user.click(screen.getByRole("button", { name: "Add TLE invoice" }));
     expect(await screen.findByRole("dialog", { name: "TLE invoice" })).toBeInTheDocument();
     expect(screen.getByLabelText("Supplier name")).toHaveValue("TLE");
-    fireEvent.change(screen.getByLabelText("Cost amount"), { target: { value: "125.50" } });
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "125.50" } });
     fireEvent.change(screen.getByLabelText("Invoice reference"), { target: { value: "TLE-VERIFY" } });
     fireEvent.change(screen.getByLabelText("Cost date"), { target: { value: "2026-11-04" } });
     fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify TLE invoice" } });
@@ -174,7 +175,7 @@ describe("project report actions", () => {
     expect(await screen.findByRole("dialog", { name: "Other cost" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save cost" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/amount ex GST/);
-    fireEvent.change(screen.getByLabelText("Cost amount"), { target: { value: "80" } });
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "80" } });
     fireEvent.change(screen.getByLabelText("Cost date"), { target: { value: "2026-11-05" } });
     fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify other cost" } });
     await user.click(screen.getByRole("button", { name: "Save cost" }));
@@ -245,13 +246,13 @@ describe("project report actions", () => {
     await user.click(screen.getByRole("button", { name: "Add TLE invoice" }));
     fireEvent.change(screen.getByLabelText("Invoice reference"), { target: { value: "TLE-VERIFY" } });
     fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify TLE invoice" } });
-    fireEvent.change(screen.getByLabelText("Cost amount"), { target: { value: "48" } });
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "48" } });
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     await user.click(screen.getByRole("button", { name: "Add other cost" }));
-    expect(screen.getByLabelText("Cost amount")).toHaveValue("");
+    expect(screen.getByLabelText("Amount")).toHaveValue("");
     expect(screen.getByLabelText("Cost note")).toHaveValue("");
-    fireEvent.change(screen.getByLabelText("Cost amount"), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "15" } });
     fireEvent.change(screen.getByLabelText("Cost date"), { target: { value: "2026-11-05" } });
     fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify other cost" } });
     await user.click(screen.getByRole("button", { name: "Save cost" }));
@@ -274,5 +275,70 @@ describe("project report actions", () => {
       url: "/api/beta/records?kind=schedules",
       body: { job_id: "EST-2611-0004", start_on: "2026-11-02", end_on: "2026-12-14" },
     });
+  });
+
+  it.each([
+    ["Add other cost", "Other cost", "Amount", "other"],
+    ["Add TLE invoice", "TLE invoice", "Amount", "supplier"],
+    ["Add timesheet", "Timesheet", "Timesheet hours", "timesheet"],
+  ] as const)("parses formatted, plain, empty, and invalid entry on %s", async (button, dialogName, field, kind) => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderJob();
+    await screen.findByText(/latest quote/);
+    const samples = [
+      { typed: "$2,000 ex GST", plain: "2000", value: 2000 },
+      { typed: "2000", plain: "2000", value: 2000 },
+      { typed: "2,000.50", plain: "2000.50", value: 2000.5 },
+      { typed: "$48", plain: "48", value: 48 },
+      { typed: "", plain: "", value: null },
+      { typed: "abc", plain: "abc", value: null },
+      { typed: "0", plain: "0", value: null },
+      { typed: "-5", plain: "-5", value: null },
+    ];
+    for (const sample of samples) {
+      const before = posts.length;
+      await user.click(screen.getByRole("button", { name: button }));
+      const dialog = await screen.findByRole("dialog", { name: dialogName });
+      if (kind === "timesheet") expect(await screen.findByRole("option", { name: "Tradesman" })).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent(/ex GST/);
+      if (kind !== "timesheet") expect(screen.queryByText("Amount ex GST")).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Cost date"), { target: { value: "2026-12-09" } });
+      fireEvent.change(screen.getByLabelText(field), { target: { value: sample.typed } });
+      expect(screen.getByLabelText(field)).toHaveValue(sample.plain);
+      if (kind === "other") fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "driveway lights" } });
+      await user.click(screen.getByRole("button", { name: "Save cost" }));
+      if (sample.value == null) {
+        const alert = screen.getByRole("alert").textContent || "";
+        expect(alert).toMatch(kind === "timesheet" ? /Enter the hours/ : /Enter an amount ex GST/);
+        expect(posts).toHaveLength(before);
+        expect(screen.getByRole("dialog")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+        continue;
+      }
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      const saved = posts[posts.length - 1].body;
+      if (kind === "timesheet") {
+        expect(saved).toMatchObject({ kind, hours: sample.value, amount: Math.round(sample.value * 140 * 100) / 100, spent_on: "2026-12-09" });
+      } else {
+        expect(saved).toMatchObject({ kind, amount: sample.value, spent_on: "2026-12-09" });
+      }
+    }
+  });
+
+  it("saves a pasted driveway-lights cost onto the week that contains 9 Dec 2026", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderJob();
+    await screen.findByText(/latest quote/);
+    await user.click(screen.getByRole("button", { name: "Add other cost" }));
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "$2,000 ex GST" } });
+    expect(screen.getByLabelText("Amount")).toHaveValue("2000");
+    fireEvent.change(screen.getByLabelText("Cost date"), { target: { value: "2026-12-09" } });
+    fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "driveway lights" } });
+    await user.click(screen.getByRole("button", { name: "Save cost" }));
+    expect(await screen.findByText("Other cost saved. The burndown includes it.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(posts[0].body).toMatchObject({ kind: "other", amount: 2000, note: "driveway lights", spent_on: "2026-12-09" });
+    openWeek("2026-12-07");
+    expect(screen.getByText(/2026-12-09 · other · driveway lights · \$2,000\.00 ex GST/)).toBeInTheDocument();
   });
 });
