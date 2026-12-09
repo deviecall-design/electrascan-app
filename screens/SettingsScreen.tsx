@@ -18,9 +18,8 @@ import {
   type TenantInvite,
 } from "../services/supabaseData";
 import { getActiveCompanyProfile } from "../services/companyProfile";
-import { loadDeviceCountRole, saveDeviceCountRole, type DeviceCountRole } from "../lib/countApproval";
-import { getCurrentTenantId, VESH_TENANT_ID } from "../lib/tenants";
 import { authIsDisabled } from "../lib/authMode";
+import { getCurrentTenantId, VESH_TENANT_ID } from "../lib/tenants";
 import { fetchWorkspaceSettings, saveWorkspaceSettings } from "../services/workspaceSettings";
 import { loadDefaultMargin } from "../lib/margin";
 import { canonicalSupplierName, TLE_SUPPLIER_NAME } from "../lib/supplierName";
@@ -221,7 +220,7 @@ export default function SettingsScreen() {
 
       <LabourRatesCard />
 
-      {!authIsDisabled() && <WorkspaceInvites />}
+      {authIsDisabled() ? <BetaInvites /> : <WorkspaceInvites />}
 
       <AssembliesCard />
       <Footer />
@@ -230,42 +229,32 @@ export default function SettingsScreen() {
 }
 
 function CountApprovalSettings() {
-  const [role, setRole] = useState<DeviceCountRole>(loadDeviceCountRole);
-  const [saved, setSaved] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
+  useEffect(() => {
+    if (authIsDisabled()) return;
+    void fetchMyMembership().then(result => {
+      const found = (result.data as { role?: string } | null)?.role;
+      if (found) setRole(found);
+    });
+  }, []);
+  const label = role === "office_admin" ? "Office admin" : role === "director" ? "Director" : role === "owner" ? "Owner" : role === "member" ? "Member" : null;
   return (
     <Card style={{ maxWidth: 760, marginTop: 18 }}>
-      <form
-        onSubmit={event => {
-          event.preventDefault();
-          saveDeviceCountRole(role);
-          setSaved(true);
-        }}
-        style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}
-      >
+      <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ fontFamily: FONT.heading, fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: C.textMuted }}>
           Count approval
         </div>
         <p style={{ margin: 0, color: C.textMuted, fontSize: 14, lineHeight: 1.5 }}>
-          Measured symbol counts stay pending until a director or office admin approves them. On site, leave this as site staff.
+          A measured symbol count stays pending until a director, an office admin, or the workspace owner approves it. Site staff can count and reject. The role comes from the person's membership, not from this device.
         </p>
-        <label style={{ fontSize: 13, color: C.textMuted }}>
-          Who uses this device
-          <select
-            aria-label="Who uses this device"
-            value={role}
-            onChange={event => setRole(event.target.value as DeviceCountRole)}
-            style={{ display: "block", width: "100%", minHeight: 44, marginTop: 6, borderRadius: RADIUS.md, border: `1px solid ${C.border}`, padding: "0 12px", fontSize: 16, background: C.bgCard }}
-          >
-            <option value="field">Site staff</option>
-            <option value="office_admin">Office admin</option>
-            <option value="director">Director</option>
-          </select>
-        </label>
-        <div>
-          <PrimaryButton type="submit">Save device role</PrimaryButton>
-        </div>
-        {saved && <p role="status" style={{ margin: 0, color: C.textMuted, fontSize: 14 }}>Saved on this device.</p>}
-      </form>
+        <p role="status" style={{ margin: 0, color: C.text, fontSize: 14 }}>
+          {authIsDisabled()
+            ? "Sign-in is off, so this workspace cannot tell who is holding the tablet. Measured counts stay pending until that person signs in with a director, office admin, or owner role."
+            : label
+              ? `You are signed in as ${label}.`
+              : "Sign in to use your workspace role."}
+        </p>
+      </div>
     </Card>
   );
 }
@@ -364,7 +353,7 @@ function WorkspaceInvites() {
   const [role, setRole] = useState<string | null>(null);
   const [invites, setInvites] = useState<TenantInvite[]>([]);
   const [email, setEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"member" | "owner">("member");
+  const [inviteRole, setInviteRole] = useState<"member" | "office_admin" | "director" | "owner">("member");
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -442,10 +431,15 @@ function WorkspaceInvites() {
               <select
                 aria-label="Invite role"
                 value={inviteRole}
-                onChange={e => setInviteRole(e.target.value === "owner" ? "owner" : "member")}
+                onChange={e => {
+                  const next = e.target.value;
+                  setInviteRole(next === "owner" || next === "director" || next === "office_admin" ? next : "member");
+                }}
                 style={{ minHeight: 44, padding: "0 12px", borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: C.bgCard, color: C.text }}
               >
                 <option value="member">Member</option>
+                <option value="office_admin">Office admin</option>
+                <option value="director">Director</option>
                 <option value="owner">Owner</option>
               </select>
               <PrimaryButton type="submit" disabled={busy}>
@@ -468,6 +462,95 @@ function WorkspaceInvites() {
             </ul>
           </>
         )}
+      </div>
+    </Card>
+  );
+}
+
+function BetaInvites() {
+  const { addToast } = useToast();
+  const [invites, setInvites] = useState<Array<{ id: string; email: string; role: string }>>([]);
+  const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("member");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  async function load() {
+    const res = await fetch("/api/beta/invites");
+    const json = await res.json().catch(() => ({}));
+    if (json?.stored === "unavailable") {
+      setNote("Invites need the workspace invites migration before they can be saved.");
+      setInvites([]);
+      return;
+    }
+    setNote(null);
+    setInvites(Array.isArray(json?.data) ? json.data : []);
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function onInvite(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const res = await fetch("/api/beta/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, role: inviteRole }),
+    });
+    const json = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      addToast(typeof json?.error === "string" ? json.error : "Could not add that email.", "error");
+      return;
+    }
+    setEmail("");
+    addToast("Invite saved. They join this workspace the next time they sign in, once invites are applied.", "success");
+    await load();
+  }
+
+  return (
+    <Card style={{ maxWidth: 760, marginTop: 18 }}>
+      <div style={{ padding: 24 }}>
+        <div style={{ fontFamily: FONT.heading, fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: C.textMuted }}>
+          Workspace access
+        </div>
+        <p style={{ margin: "8px 0 0", color: C.textMuted, fontSize: 14, lineHeight: 1.5 }}>
+          Add the email of someone who should join Vesh Electrical. Director, office admin, and owner can approve measured counts. A member cannot.
+        </p>
+        {note && <p role="status" style={{ margin: "12px 0 0", color: C.text, fontSize: 14 }}>{note}</p>}
+        <form onSubmit={event => void onInvite(event)} style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+          <input
+            type="email"
+            required
+            value={email}
+            placeholder="name@veshelectrical.com.au"
+            aria-label="Invite email"
+            onChange={event => setEmail(event.target.value)}
+            style={{ flex: "1 1 220px", minHeight: 44, padding: "10px 12px", borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: C.bg, color: C.text, fontFamily: FONT.body, fontSize: 16 }}
+          />
+          <select
+            aria-label="Invite role"
+            value={inviteRole}
+            onChange={event => setInviteRole(event.target.value)}
+            style={{ minHeight: 44, padding: "0 12px", borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: C.bgCard, color: C.text, fontSize: 16 }}
+          >
+            <option value="member">Member</option>
+            <option value="office_admin">Office admin</option>
+            <option value="director">Director</option>
+            <option value="owner">Owner</option>
+          </select>
+          <PrimaryButton type="submit" disabled={busy}>{busy ? "Saving…" : "Add email"}</PrimaryButton>
+        </form>
+        <ul style={{ listStyle: "none", margin: "16px 0 0", padding: 0 }}>
+          {invites.map(invite => (
+            <li key={invite.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 44, borderTop: `1px solid ${C.border}` }}>
+              <span style={{ fontFamily: FONT.mono, fontSize: 13, overflowWrap: "anywhere" }}>{invite.email}</span>
+              <span style={{ color: C.textMuted, fontSize: 13 }}>{invite.role}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </Card>
   );

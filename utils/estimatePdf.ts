@@ -539,6 +539,18 @@ export async function generateEstimatePDF(input: EstimatePDFInput): Promise<Blob
   return doc.output("blob");
 }
 
+/** Base64 of the quote PDF. This is the document DocuSign sends. */
+export async function estimatePdfBase64(input: EstimatePDFInput): Promise<string> {
+  const blob = await generateEstimatePDF(input);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  const size = 0x8000;
+  for (let index = 0; index < bytes.length; index += size) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + size));
+  }
+  return btoa(binary);
+}
+
 /** Triggers a browser download of the estimate PDF. */
 export async function downloadEstimatePDF(input: EstimatePDFInput): Promise<void> {
   const blob = await generateEstimatePDF(input);

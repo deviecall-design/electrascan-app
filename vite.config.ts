@@ -13,6 +13,7 @@ const devApiRoutes: Record<string, string> = {
   '/api/beta/rates': './api/beta/rates.js',
   '/api/beta/scans': './api/beta/scans.js',
   '/api/beta/plans': './api/beta/plans.js',
+  '/api/beta/invites': './api/beta/invites.js',
   '/api/beta/estimates': './api/beta/estimates.js',
   '/api/beta/materials': './api/beta/materials.js',
   '/api/beta/settings': './api/beta/settings.js',

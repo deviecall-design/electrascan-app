@@ -6,7 +6,7 @@ import { GhostButton, PrimaryButton } from "../ui/anthropic/Button";
 import { fetchRateLibrary, type RateRow } from "../../services/supabaseData";
 import { persistQuoteFromScan, setEstimateApproval } from "../../services/persistQuote";
 import { APPROVAL_LABEL, type ApprovalStatus } from "../../lib/approvalStatus";
-import { downloadEstimatePDF } from "../../utils/estimatePdf";
+import { downloadEstimatePDF, estimatePdfBase64 } from "../../utils/estimatePdf";
 import { getActiveCompanyProfile } from "../../services/companyProfile";
 import { computeQuoteTotals, formatAud } from "../../lib/quoteTotals";
 import { clampMargin } from "../../lib/margin";
@@ -37,8 +37,8 @@ import {
 } from "../../lib/materialsRequest";
 import { downloadMaterialsPdf } from "../../utils/materialsPdf";
 import { fetchWorkspaceSettings } from "../../services/workspaceSettings";
-import { PLACEHOLDER_PDF_BASE64 } from "../../lib/docusignPlaceholder";
 import { supabase } from "../../services/supabaseClient";
+import { ensureMaterialsRequest } from "../../services/materialsRequest";
 
 interface Props {
   items: StoredDetectedItem[];
@@ -293,34 +293,48 @@ export default function SignOrderStep({
     }
     setApproval(next);
     onApproval?.(next);
+    if (next === "approved") {
+      const created = await ensureMaterialsRequest({
+        estimateRef: quoteRef,
+        scanId,
+        jobName,
+        lines: materialLines,
+      });
+      if (created.ok === false) setSignError(created.error);
+      else if (created.created) setSignError(null);
+    }
     return true;
   }
 
   async function downloadQuote() {
     setPdfBusy(true);
     try {
-      await downloadEstimatePDF({
-        company,
-        estimateNumber: quoteRef || "EST-DRAFT",
-        date: new Date().toLocaleDateString("en-AU"),
-        drawingFile,
-        projectName: jobName || "Electrical estimate",
-        clientName,
-        items: priced.lines.map(line => ({
-          description: line.description,
-          category: line.category,
-          qty: line.qty,
-          unitPrice: line.materialUnit + line.labourUnit,
-        })),
-        marginPercent: quoteMargin,
-        scope,
-        labourByRole: labourByRoleFor(items, rates),
-      });
+      await downloadEstimatePDF(quotePdfInput());
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Could not generate the PDF.");
     } finally {
       setPdfBusy(false);
     }
+  }
+
+  function quotePdfInput() {
+    return {
+      company,
+      estimateNumber: quoteRef || "EST-DRAFT",
+      date: new Date().toLocaleDateString("en-AU"),
+      drawingFile,
+      projectName: jobName || "Electrical estimate",
+      clientName,
+      items: priced.lines.map(line => ({
+        description: line.description,
+        category: line.category,
+        qty: line.qty,
+        unitPrice: line.materialUnit + line.labourUnit,
+      })),
+      marginPercent: quoteMargin,
+      scope,
+      labourByRole: labourByRoleFor(items, rates),
+    };
   }
 
   async function sendForSignature() {
@@ -334,17 +348,14 @@ export default function SignOrderStep({
     }
     setSending(true);
     setSignError(null);
-    const marked = await persistApproval("sent_for_signature");
-    if (!marked) {
-      setSending(false);
-      return;
-    }
     if (!docusignReady) {
+      const marked = await persistApproval("sent_for_signature");
       setSending(false);
-      setSignError("Marked as sent for signature. DocuSign stays off until DOCUSIGN_PRIVATE_KEY is set.");
+      if (marked) setSignError("Marked as sent for signature. DocuSign stays off until DOCUSIGN_PRIVATE_KEY is set.");
       return;
     }
     try {
+      const documentBase64 = await estimatePdfBase64(quotePdfInput());
       const res = await fetch("/api/docusign/envelope", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -354,11 +365,13 @@ export default function SignOrderStep({
           estimateRef: quoteRef,
           projectName: jobName,
           estimateValue: totals.total,
-          documentBase64: PLACEHOLDER_PDF_BASE64,
+          documentBase64,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "DocuSign did not send the envelope.");
+      const marked = await persistApproval("sent_for_signature");
+      if (!marked) return;
       setEnvelopeId(json.envelopeId || "sent");
       void supabase.from("approval_audit").insert({
         envelope_id: json.envelopeId,

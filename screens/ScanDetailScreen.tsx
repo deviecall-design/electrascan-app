@@ -92,6 +92,7 @@ import { downloadEstimatePDF } from "../utils/estimatePdf";
 import SourcePlanPreview from "../components/SourcePlanPreview";
 import { ariesMarginSuggestion } from "../lib/ariesSuggestion";
 import { lineTotal as qtyRateTotal } from "../lib/quoteTotals";
+import { quoteBoardStatus } from "../lib/approvalStatus";
 import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
 import { bindOpenedEstimate } from "../lib/quotePanel";
 import { clampMargin, loadDefaultMargin } from "../lib/margin";
@@ -374,8 +375,9 @@ export default function ScanDetailScreen() {
         <RenameLabel
           label={planLabel}
           onSave={async next => {
-            await saveDocumentLabel({ label: next, reference: estimateReference, scanId: id });
+            const saved = await saveDocumentLabel({ label: next, reference: estimateReference, scanId: id });
             setLabelTick(tick => tick + 1);
+            return saved;
           }}
         />
       )}
@@ -1736,7 +1738,7 @@ function StepQuote({
       planLabel={planLabel || cleanDocumentName(sourceFileName)}
       client={displayClient({ client: clientName, fileName: sourceFileName, drawingFile: sourceFileName })}
       site={sourceFileName || "Site not set"}
-      status={saveMessage ? "Ready for approval" : "Draft"}
+      status={quoteBoardStatus(bound?.approval, Boolean(saveMessage))}
       date={new Date().toLocaleDateString("en-AU")}
       totals={totals}
       marginPct={marginPct}
