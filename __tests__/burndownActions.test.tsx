@@ -284,7 +284,7 @@ describe("project report actions", () => {
 
   it.each([
     ["Add other cost", "Other cost", "Amount", "other"],
-    ["Add TLE invoice", "TLE invoice", "Amount", "supplier"],
+    ["Add supplier invoice", "Supplier invoice", "Amount", "supplier"],
     ["Add timesheet", "Timesheet", "Timesheet hours", "timesheet"],
   ] as const)("parses formatted, plain, empty, and invalid entry on %s", async (button, dialogName, field, kind) => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -344,6 +344,6 @@ describe("project report actions", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(posts[0].body).toMatchObject({ kind: "other", amount: 2000, note: "driveway lights", spent_on: "2026-12-09" });
     openWeek("2026-12-07");
-    expect(screen.getByText(/2026-12-09 · other · driveway lights · \$2,000\.00 ex GST/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-12-09 · Other cost · driveway lights · \$2,000\.00 ex GST/)).toBeInTheDocument();
   });
 });
