@@ -31,7 +31,7 @@ import { scanRecap, type DetectionCorrection } from "../../lib/reviewQueue";
 import { recallPlanContext } from "../../lib/planContext";
 import ConfidenceReviewQueue from "./ConfidenceReviewQueue";
 import { authIsDisabled } from "../../lib/authMode";
-import { canApproveMeasuredCounts, confirmTakeoffItem, loadDeviceCountRole } from "../../lib/countApproval";
+import { canApproveMeasuredCounts, confirmTakeoffItem } from "../../lib/countApproval";
 import { applyMeasuredMatches } from "../../lib/symbolMatch/apply";
 import type { SampleBox, SymbolHit } from "../../lib/symbolMatch/types";
 import { matchSymbols } from "../../utils/symbolMatchController";
@@ -80,7 +80,7 @@ export default function TakeoffWorkspace({
   const [threshold, setThreshold] = useState(0.65);
   const [draftBox, setDraftBox] = useState<SampleBox | null>(null);
   const [matchTarget, setMatchTarget] = useState("new:gpo");
-  const [actorRole, setActorRole] = useState<string>(loadDeviceCountRole);
+  const [actorRole, setActorRole] = useState("member");
   const [gateNote, setGateNote] = useState<string | null>(null);
   const drawRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const planPageRef = useRef(0);

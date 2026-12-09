@@ -7,9 +7,10 @@ import { fetchRateLibrary, type RateRow } from "../../services/supabaseData";
 import { persistQuoteFromScan, setEstimateApproval } from "../../services/persistQuote";
 import { type ApprovalStatus } from "../../lib/approvalStatus";
 import { quoteStatusFromRecord } from "../../lib/quoteStatus";
-import { downloadEstimatePDF } from "../../utils/estimatePdf";
+import { downloadEstimatePDF, estimatePdfBase64 } from "../../utils/estimatePdf";
 import { getActiveCompanyProfile } from "../../services/companyProfile";
-import { computeQuoteTotals, formatAud } from "../../lib/quoteTotals";
+import { computeQuoteTotals, formatAud, roundCents } from "../../lib/quoteTotals";
+import { savedContract } from "../../lib/savedContract";
 import { clampMargin } from "../../lib/margin";
 import {
   GROUP_LABEL,
@@ -38,8 +39,8 @@ import {
 } from "../../lib/materialsRequest";
 import { downloadMaterialsPdf } from "../../utils/materialsPdf";
 import { fetchWorkspaceSettings } from "../../services/workspaceSettings";
-import { PLACEHOLDER_PDF_BASE64 } from "../../lib/docusignPlaceholder";
 import { supabase } from "../../services/supabaseClient";
+import { ensureMaterialsRequest } from "../../services/materialsRequest";
 
 interface Props {
   items: StoredDetectedItem[];
@@ -52,6 +53,12 @@ interface Props {
   marginPct: number;
   minVerifiedPct: number | null;
   approvalStatus?: ApprovalStatus | null;
+  /** Saved quote figures. An approved quote displays this contract, not the live lines. */
+  contractQuote?: {
+    subtotal?: number | null;
+    marginPct?: number | null;
+    value?: number | null;
+  } | null;
   initialScope?: ScopeOfWorks | null;
   onBack: () => void;
   onSaved: (reference: string) => void;
@@ -122,6 +129,7 @@ export default function SignOrderStep({
   marginPct,
   minVerifiedPct,
   approvalStatus,
+  contractQuote = null,
   initialScope = null,
   onBack,
   onSaved,
@@ -222,6 +230,20 @@ export default function SignOrderStep({
   const subtotal = materialsSub + labourSub;
   const marginLocked = Boolean(quoteRef) || approval === "sent_for_signature" || approval === "approved" || approval === "materials_sent";
   const totals = computeQuoteTotals(subtotal, quoteMargin);
+  const signed = approval === "approved" || approval === "materials_sent";
+  const frozen = savedContract({
+    items,
+    subtotal: contractQuote?.subtotal,
+    marginPct: contractQuote?.marginPct ?? quoteMargin,
+    value: contractQuote?.value,
+    locked: signed,
+  });
+  const useFrozen = signed && frozen.incGst > 0;
+  const shownInc = useFrozen ? frozen.incGst : totals.total;
+  const linesMoved = useFrozen && roundCents(totals.total) !== roundCents(frozen.incGst);
+  const fixedNote = linesMoved
+    ? `Approved total is fixed at $${formatAud(frozen.incGst)}; takeoff lines have changed since approval.`
+    : null;
   const verified = verifiedPercent(items);
   const verifiedLabel = formatVerified(items);
   const belowMinimum = minVerifiedPct != null && verified < minVerifiedPct;
@@ -295,34 +317,49 @@ export default function SignOrderStep({
     }
     setApproval(next);
     onApproval?.(next);
+    if (next === "approved") {
+      const created = await ensureMaterialsRequest({
+        estimateRef: quoteRef,
+        scanId,
+        jobName,
+        lines: materialLines,
+      });
+      if (created.ok === false) setSignError(created.error);
+      else if (created.created) setSignError(null);
+    }
     return true;
   }
 
   async function downloadQuote() {
     setPdfBusy(true);
     try {
-      await downloadEstimatePDF({
-        company,
-        estimateNumber: quoteRef || "EST-DRAFT",
-        date: new Date().toLocaleDateString("en-AU"),
-        drawingFile,
-        projectName: jobName || "Electrical estimate",
-        clientName,
-        items: priced.lines.map(line => ({
-          description: line.description,
-          category: line.category,
-          qty: line.qty,
-          unitPrice: line.materialUnit + line.labourUnit,
-        })),
-        marginPercent: quoteMargin,
-        scope,
-        labourByRole: labourByRoleFor(items, rates),
-      });
+      await downloadEstimatePDF(quotePdfInput());
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Could not generate the PDF.");
     } finally {
       setPdfBusy(false);
     }
+  }
+
+  function quotePdfInput() {
+    return {
+      company,
+      estimateNumber: quoteRef || "EST-DRAFT",
+      date: new Date().toLocaleDateString("en-AU"),
+      drawingFile,
+      projectName: jobName || "Electrical estimate",
+      clientName,
+      items: priced.lines.map(line => ({
+        description: line.description,
+        category: line.category,
+        qty: line.qty,
+        unitPrice: line.materialUnit + line.labourUnit,
+      })),
+      marginPercent: quoteMargin,
+      scope,
+      labourByRole: labourByRoleFor(items, rates),
+      contractIncGst: useFrozen ? frozen.incGst : undefined,
+    };
   }
 
   async function sendForSignature() {
@@ -336,17 +373,14 @@ export default function SignOrderStep({
     }
     setSending(true);
     setSignError(null);
-    const marked = await persistApproval("sent_for_signature");
-    if (!marked) {
-      setSending(false);
-      return;
-    }
     if (!docusignReady) {
+      const marked = await persistApproval("sent_for_signature");
       setSending(false);
-      setSignError("Marked as sent for signature. DocuSign stays off until DOCUSIGN_PRIVATE_KEY is set.");
+      if (marked) setSignError("Marked as sent for signature. DocuSign stays off until DOCUSIGN_PRIVATE_KEY is set.");
       return;
     }
     try {
+      const documentBase64 = await estimatePdfBase64(quotePdfInput());
       const res = await fetch("/api/docusign/envelope", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -355,12 +389,14 @@ export default function SignOrderStep({
           signerName: signerName.trim(),
           estimateRef: quoteRef,
           projectName: jobName,
-          estimateValue: totals.total,
-          documentBase64: PLACEHOLDER_PDF_BASE64,
+          estimateValue: shownInc,
+          documentBase64,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "DocuSign did not send the envelope.");
+      const marked = await persistApproval("sent_for_signature");
+      if (!marked) return;
       setEnvelopeId(json.envelopeId || "sent");
       void supabase.from("approval_audit").insert({
         envelope_id: json.envelopeId,
@@ -388,12 +424,12 @@ export default function SignOrderStep({
   });
 
   return (
-    <div className="es-split anim-in">
+    <div className="es-split">
       <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
         <Card style={{ padding: 22 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <h2 style={{ margin: 0, fontFamily: FONT.heading, fontSize: 20 }}>Quote breakdown</h2>
-            <strong style={{ color: C.orange }}>{verifiedLabel}</strong>
+            <strong style={{ color: C.orange, opacity: 1 }}>{verifiedLabel}</strong>
           </div>
           {priced.usingDetected && (
             <p style={{ color: C.amber, fontSize: 14 }}>No lines are confirmed yet. Showing the detected counts. Confirm them on review when you can.</p>
@@ -439,6 +475,7 @@ export default function SignOrderStep({
             <Money label={`Margin (${totals.marginPct}%)`} value={totals.marginAmount} />
             <Money label={`GST (${totals.gstRatePct}%)`} value={totals.gst} />
             <Money label="Total inc GST" value={totals.total} strong />
+            {fixedNote && <p style={{ margin: "8px 0 0", fontSize: 13, color: C.text }}>{fixedNote}</p>}
           </div>
         </Card>
 
@@ -504,13 +541,23 @@ export default function SignOrderStep({
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <Card style={{ padding: 18 }}>
-          <div style={{ fontSize: 13, color: C.textMuted }}>Total inc GST</div>
-          <div style={{ fontFamily: FONT.heading, fontSize: 32, fontWeight: 700 }}>${formatAud(totals.total, true)}</div>
-          <div style={{ color: C.orange, fontWeight: 600, marginTop: 6 }}>{verifiedLabel}</div>
-          <div style={{ marginTop: 8, fontSize: 14 }}>Quote {quoteRef || "not saved yet"}</div>
-          <div style={{ marginTop: 6, fontWeight: 600 }}>{quoteStatus.label}</div>
-          <div style={{ marginTop: 4, fontSize: 13, color: C.textMuted }}>{quoteStatus.copy}</div>
+        <Card style={{ padding: 18, color: C.text }}>
+          <div style={{ fontSize: 13, color: C.text }}>Total inc GST</div>
+          <div style={{ fontFamily: FONT.heading, fontSize: 32, fontWeight: 800, color: C.text, opacity: 1 }}>${formatAud(shownInc, !useFrozen)}</div>
+          {fixedNote && <p style={{ margin: "8px 0 0", fontSize: 13, color: C.text }}>{fixedNote}</p>}
+          <div style={{ color: C.orange, fontWeight: 700, marginTop: 6, opacity: 1 }}>{verifiedLabel}</div>
+          <div style={{ marginTop: 8, fontSize: 14, color: C.text }}>Quote {quoteRef || "not saved yet"}</div>
+          {signed ? (
+            <div style={{ marginTop: 8 }}>
+              <span style={{ display: "inline-block", background: C.greenSoft, color: "#065F46", fontWeight: 700, fontSize: 13, borderRadius: 999, padding: "4px 10px" }}>{quoteStatus.label}</span>
+              <div style={{ marginTop: 6, fontSize: 14, color: C.text }}>{quoteStatus.copy}</div>
+            </div>
+          ) : (
+            <>
+              <div style={{ marginTop: 6, fontWeight: 600, color: C.text }}>{quoteStatus.label}</div>
+              <div style={{ marginTop: 4, fontSize: 13, color: C.text }}>{quoteStatus.copy}</div>
+            </>
+          )}
         </Card>
         {quoteRef && approval !== "approved" && approval !== "materials_sent" && (
           <GhostButton onClick={() => persistApproval("approved")}>Approve / mark signed</GhostButton>
@@ -520,22 +567,26 @@ export default function SignOrderStep({
             {saving ? "Saving…" : "Save quote"}
           </PrimaryButton>
         )}
-        <label style={{ fontSize: 13, color: C.textMuted }}>
-          Signer name
-          <input aria-label="Signer name" value={signerName} onChange={event => setSignerName(event.target.value)} style={{ ...inputStyle, width: "100%", marginTop: 4 }} />
-        </label>
-        <label style={{ fontSize: 13, color: C.textMuted }}>
-          Signer email
-          <input aria-label="Signer email" type="email" inputMode="email" value={signerEmail} onChange={event => setSignerEmail(event.target.value)} style={{ ...inputStyle, width: "100%", marginTop: 4 }} />
-        </label>
-        <PrimaryButton icon={<Send size={16} />} onClick={sendForSignature} disabled={!quoteRef || sending || Boolean(envelopeId)}>
-          {envelopeId ? "Signature sent" : sending ? "Sending…" : "Send for signature"}
-        </PrimaryButton>
-        {!docusignReady && (
-          <p style={{ margin: 0, color: C.amber, fontSize: 13 }}>DocuSign needs {docusignMissing.join(", ") || "DOCUSIGN_PRIVATE_KEY"} on Vercel. Sending still marks the quote as sent for signature.</p>
-        )}
-        {!quoteRef && docusignReady && (
-          <p style={{ margin: 0, color: C.textMuted, fontSize: 13 }}>Save the quote, then send it for signature.</p>
+        {!signed && (
+          <>
+            <label style={{ fontSize: 13, color: C.textMuted }}>
+              Signer name
+              <input aria-label="Signer name" value={signerName} onChange={event => setSignerName(event.target.value)} style={{ ...inputStyle, width: "100%", marginTop: 4 }} />
+            </label>
+            <label style={{ fontSize: 13, color: C.textMuted }}>
+              Signer email
+              <input aria-label="Signer email" type="email" inputMode="email" value={signerEmail} onChange={event => setSignerEmail(event.target.value)} style={{ ...inputStyle, width: "100%", marginTop: 4 }} />
+            </label>
+            <PrimaryButton icon={<Send size={16} />} onClick={sendForSignature} disabled={!quoteRef || sending || Boolean(envelopeId)}>
+              {envelopeId ? "Signature sent" : sending ? "Sending…" : "Send for signature"}
+            </PrimaryButton>
+            {!docusignReady && (
+              <p style={{ margin: 0, color: C.amber, fontSize: 13 }}>DocuSign needs {docusignMissing.join(", ") || "DOCUSIGN_PRIVATE_KEY"} on Vercel. Sending still marks the quote as sent for signature.</p>
+            )}
+            {!quoteRef && docusignReady && (
+              <p style={{ margin: 0, color: C.textMuted, fontSize: 13 }}>Save the quote, then send it for signature.</p>
+            )}
+          </>
         )}
         {signError && <p style={{ margin: 0, color: C.red, fontSize: 13 }}>{signError}</p>}
         <GhostButton onClick={() => setMaterialsOpen(true)}>Send materials to supplier</GhostButton>

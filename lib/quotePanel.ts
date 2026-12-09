@@ -3,6 +3,7 @@
  * not the next free reference or the workspace default margin.
  */
 
+import { approvalFromRow, type ApprovalStatus } from "./approvalStatus";
 import { contractIsFrozen, estimateTotal } from "./estimateTotal";
 
 export interface BoundEstimateRow {
@@ -21,7 +22,7 @@ export function bindOpenedEstimate(input: {
   scanRef?: string | null;
   estimates: BoundEstimateRow[];
   items: Array<{ qty?: number; unitPrice?: number; status?: string }>;
-}): { estimateId: string; marginPct: number; incGst: number; subtotal: number; value: number; locked: boolean } | null {
+}): { estimateId: string; marginPct: number; incGst: number; subtotal: number; value: number; locked: boolean; approval: ApprovalStatus | null } | null {
   const wanted = (input.openedRef || "").trim();
   const scanRef = (input.scanRef || "").trim();
   const key = wanted || scanRef;
@@ -43,5 +44,6 @@ export function bindOpenedEstimate(input: {
     subtotal: Number(row?.subtotal) || 0,
     value: Number(row?.value) || 0,
     locked,
+    approval: row ? approvalFromRow(row) : null,
   };
 }

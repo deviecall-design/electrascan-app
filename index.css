@@ -324,6 +324,10 @@ table {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .anim-in {
+    animation: none;
+    opacity: 1;
+  }
   .ds-reveal.ds-reveal-play {
     animation: none;
   }

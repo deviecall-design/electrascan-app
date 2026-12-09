@@ -8,6 +8,7 @@ import {
   type ApprovalRole,
 } from "../services/approvalService";
 import { sendEnvelope } from "../services/docusignService";
+import { countNoun } from "../lib/countNoun";
 
 // ─── Design tokens (mirror App.tsx) ──────────────
 const C = {
@@ -485,7 +486,7 @@ export default function ApprovalsScreen({
               background: C.card, border: `1px solid ${C.border}`, borderRadius: 12,
               padding: "10px 12px", marginBottom: 10, fontSize: 11, color: C.muted, lineHeight: 1.55,
             }}>
-              {audit.length} timestamped events · All entries are immutable once recorded · SHA-256 signed
+              {countNoun(audit.length, "timestamped event")} · All entries are immutable once recorded · SHA-256 signed
             </div>
             {!loaded ? (
               <div style={{ textAlign: "center" as const, padding: "40px 0", color: C.muted, fontSize: 13 }}>Loading audit trail…</div>

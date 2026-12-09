@@ -10,10 +10,13 @@ import { linesFromDetected, materialsExGst } from "../lib/variationDiff";
 import { approvalsHref } from "../lib/approvalsLink";
 import { displayClient } from "../lib/jobLink";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
+import { materialsFromTakeoff } from "../lib/materialsRequest";
 import { readDetectedItems, type StoredDetectedItem } from "../lib/scanRecord";
+import { ensureMaterialsRequest } from "../services/materialsRequest";
 import { formatVerified, verifiedFromEstimate } from "../lib/takeoff";
-import { approvalFromRow, type ApprovalStatus } from "../lib/approvalStatus";
+import { approvalFromRow, approvalStepIndex, type ApprovalStatus } from "../lib/approvalStatus";
 import { quoteStatusFromRecord, quoteStatusHeadline } from "../lib/quoteStatus";
+import { countNoun } from "../lib/countNoun";
 import { marginForQuote } from "../lib/margin";
 import { getActiveCompanyProfile } from "../services/companyProfile";
 import SignOrderStep from "../components/desktop/SignOrderStep";
@@ -38,6 +41,7 @@ export default function ApprovalsScreen() {
   const [approvalOverrides, setApprovalOverrides] = useState<Record<string, ApprovalStatus>>({});
   const [approvalTab, setApprovalTab] = useState<"audit" | "estimates" | "parties">("audit");
   const [localEvents, setLocalEvents] = useState<Array<{ id: string; ts: string; actor: string; role: string; label: string; note: string; doc: string }>>([]);
+  const [materialsNote, setMaterialsNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -123,6 +127,17 @@ export default function ApprovalsScreen() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ approval_status: next, reference: heroRef }),
     }).catch(() => undefined);
+    if (next === "approved") {
+      const created = await ensureMaterialsRequest({
+        estimateRef: heroRef,
+        scanId: heroScan?.id,
+        jobName: heroName,
+        lines: materialsFromTakeoff(readDetectedItems(heroScan?.detected_items)),
+      });
+      setMaterialsNote(created.ok
+        ? (created.created ? "Materials request saved for TLE." : null)
+        : created.error);
+    }
   }
   const nothing = !pageLoading && awaiting.length === 0 && takeoffs.length === 0 && !selectedScan && !selectedEstimate;
 
@@ -136,8 +151,13 @@ export default function ApprovalsScreen() {
       />
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         <button type="button" onClick={() => window.print()} style={quiet}>Export audit log</button>
-        <button type="button" onClick={() => { if (heroRef) void setHeroApproval("sent_for_signature", `${heroRef} sent for approval`); }} style={quiet}>Send for approval</button>
+        {heroStatus === "approved" || heroStatus === "materials_sent" ? (
+          <span style={{ fontSize: 13, color: C.text, alignSelf: "center" }}>This quote is already approved.</span>
+        ) : (
+          <button type="button" onClick={() => { if (heroRef) void setHeroApproval("sent_for_signature", `${heroRef} sent for approval`); }} style={quiet}>Send for approval</button>
+        )}
       </div>
+      {materialsNote && <p role="status" style={{ margin: "0 0 12px", color: C.text }}>{materialsNote}</p>}
       {hero && (
         <div style={{ background: heroStatus === "approved" || heroStatus === "materials_sent" ? "linear-gradient(135deg,#065F46,#022C22)" : "linear-gradient(135deg,#1A3A5C,#0D1B2A)", borderRadius: 14, padding: "18px 22px", marginBottom: 16, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 220 }}>
@@ -148,10 +168,12 @@ export default function ApprovalsScreen() {
               {heroDelta != null ? ` · ${heroDelta >= 0 ? "+" : "−"}${formatGstMoney(Math.abs(heroDelta), "inc")} vs the previous estimate` : ""}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" onClick={() => void setHeroApproval("approved", `${heroRef} approved`)} style={{ ...actionBtn, background: "#10B981" }}>Approve</button>
-            <button type="button" onClick={() => void setHeroApproval("ready_for_approval", `${heroRef} returned`)} style={{ ...actionBtn, background: "#EF4444" }}>Return</button>
-          </div>
+          {heroStatus === "approved" || heroStatus === "materials_sent" ? null : (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" onClick={() => void setHeroApproval("approved", `${heroRef} approved`)} style={{ ...actionBtn, background: "#10B981" }}>Approve</button>
+              <button type="button" onClick={() => void setHeroApproval("ready_for_approval", `${heroRef} returned`)} style={{ ...actionBtn, background: "#EF4444" }}>Return</button>
+            </div>
+          )}
         </div>
       )}
       <ApprovalStepper status={heroStatus} />
@@ -162,7 +184,7 @@ export default function ApprovalsScreen() {
       </div>
       {approvalTab === "audit" && (
         <Card style={{ padding: 16, marginBottom: 16 }}>
-          <p style={{ marginTop: 0, color: C.textMuted, fontSize: 13 }}>{(hero ? 1 : 0) + localEvents.length} timestamped events from this quote. New approve and return actions are appended and are not rewritten.</p>
+          <p style={{ marginTop: 0, color: C.text, fontSize: 13 }}>{countNoun((hero ? 1 : 0) + localEvents.length, "timestamped event")} from this quote. New approve and return actions are appended and are not rewritten.</p>
           {hero && <AuditRow ts={hero.created_at ? String(hero.created_at).slice(0, 16).replace("T", " ") : "Saved quote"} actor={company.name} role="Electrician" label={`${heroRef} ${heroQuote.label}`} note={heroQuote.copy} doc={heroRef} />}
           {localEvents.filter(event => event.doc === heroRef).map(event => <AuditRow key={event.id} {...event} />)}
           {!hero && <p style={{ color: C.textMuted }}>Save a quote and it will be listed here.</p>}
@@ -245,6 +267,11 @@ export default function ApprovalsScreen() {
                 marginPct={marginForQuote(selectedEstimate?.margin_pct)}
                 minVerifiedPct={null}
                 approvalStatus={selectedEstimate ? statusOf(selectedEstimate) : "ready_for_approval"}
+                contractQuote={selectedEstimate ? {
+                  subtotal: selectedEstimate.subtotal,
+                  marginPct: selectedEstimate.margin_pct,
+                  value: selectedEstimate.value,
+                } : null}
                 initialScope={readScopeFromEstimate(selectedEstimate)}
                 onApproval={next => {
                   if (reference) setApprovalOverrides(current => ({ ...current, [reference]: next }));
@@ -292,16 +319,16 @@ function itemsFromEstimate(estimate: { line_items?: unknown } | null): StoredDet
 const STEPS = ["Draft", "Submitted", "Builder review", "Re-estimate request", "New estimate", "Final approval"];
 
 function ApprovalStepper({ status }: { status: ApprovalStatus }) {
-  const current = status === "approved" || status === "materials_sent" ? 6 : status === "sent_for_signature" ? 2 : 1;
+  const current = approvalStepIndex(status);
   return (
-    <div style={{ background: "#fff", borderRadius: 12, border: `1px solid ${C.border}`, padding: "16px 12px", overflowX: "auto" }}>
-      <div style={{ display: "flex", minWidth: 640 }}>
+    <div style={{ background: "#fff", borderRadius: 12, border: `1px solid ${C.border}`, padding: "16px 12px" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         {STEPS.map((step, index) => {
           const done = index < current;
           const active = index === current;
           const color = done ? "#10B981" : active ? "#1D6EFD" : "#94A3B8";
           return (
-            <div key={step} style={{ flex: 1, textAlign: "center" }}>
+            <div key={step} style={{ flex: "1 1 96px", textAlign: "center", minWidth: 0 }}>
               <div style={{ width: 36, height: 36, borderRadius: 18, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "center", background: done ? "#10B981" : active ? "#1D6EFD" : "#F1F5F9", color: done || active ? "#fff" : "#94A3B8", fontWeight: 800 }}>{done ? "✓" : index + 1}</div>
               <div style={{ marginTop: 6, fontSize: 11, fontWeight: 700, color }}>{step}</div>
             </div>

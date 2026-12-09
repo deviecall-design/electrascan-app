@@ -14,7 +14,7 @@
 
 import jsPDF from "jspdf";
 import { CompanyProfile } from "../services/companyProfile";
-import { computeQuoteTotals, lineTotal as qtyRateTotal } from "../lib/quoteTotals";
+import { computeQuoteTotals, lineTotal as qtyRateTotal, roundCents } from "../lib/quoteTotals";
 import type { ScopeOfWorks } from "../lib/scopeOfWorks";
 import { estimateSubtotal, groupEstimateLines } from "../lib/groupEstimateLines";
 import { incGst, isHourlyCharge } from "../lib/labourRates";
@@ -45,6 +45,16 @@ export interface EstimatePDFInput {
   marginPercent: number;           // 15
   scope?: ScopeOfWorks | null;
   labourByRole?: Array<{ roleName: string; hours: number; rate: number; multiplier: number; amount: number; chargeType?: "hourly" | "minimum" | "callout" }>;
+  /** GST-inclusive contract. When set, the printed total is this figure, not the live lines. */
+  contractIncGst?: number | null;
+}
+
+/** Printed inc-GST total. A stored contract replaces the live line total. */
+export function printedEstimateTotal(subtotal: number, marginPercent: number, contractIncGst?: number | null): number {
+  const live = computeQuoteTotals(subtotal, marginPercent).total;
+  const frozen = Number(contractIncGst);
+  if (Number.isFinite(frozen) && frozen > 0) return roundCents(frozen);
+  return live;
 }
 
 export interface VariationPDFInput {
@@ -379,7 +389,8 @@ function drawTotals(
   doc: jsPDF,
   startY: number,
   subtotal: number,
-  marginPercent: number
+  marginPercent: number,
+  contractIncGst?: number | null,
 ): number {
   const rightEdge = PAGE.width - PAGE.marginX;
   const labelX = 120;
@@ -389,7 +400,8 @@ function drawTotals(
   const marginAmt = totals.marginAmount;
   const subM = totals.subtotal + totals.marginAmount;
   const gst = totals.gst;
-  const total = totals.total;
+  const total = printedEstimateTotal(subtotal, marginPercent, contractIncGst);
+  const fixed = roundCents(total) !== roundCents(totals.total);
 
   const rows: [string, string, string][] = [
     ["Subtotal ex GST", money(subtotal), C.text],
@@ -427,6 +439,13 @@ function drawTotals(
   doc.setFontSize(14);
   doc.setTextColor(...hexToRgb(C.green));
   doc.text(money(total), valueX, y, { align: "right" });
+  if (fixed) {
+    y += 5;
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8);
+    doc.setTextColor(...hexToRgb(C.muted));
+    doc.text("Approved total is fixed. Takeoff lines have changed since approval.", labelX, y);
+  }
   return Math.max(y + 8, boxTop + boxH + 4);
 }
 
@@ -531,12 +550,24 @@ export async function generateEstimatePDF(input: EstimatePDFInput): Promise<Blob
 
   const subtotal = estimateSubtotal(groupedItems);
   const afterLabourY = drawLabourByRole(doc, afterTableY, input.labourByRole || []);
-  drawTotals(doc, afterLabourY, subtotal, input.marginPercent);
+  drawTotals(doc, afterLabourY, subtotal, input.marginPercent, input.contractIncGst);
 
   drawFooter(doc, input.company);
   if (input.scope) drawScopePages(doc, input.scope, input.company, input.estimateNumber);
 
   return doc.output("blob");
+}
+
+/** Base64 of the quote PDF. This is the document DocuSign sends. */
+export async function estimatePdfBase64(input: EstimatePDFInput): Promise<string> {
+  const blob = await generateEstimatePDF(input);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  const size = 0x8000;
+  for (let index = 0; index < bytes.length; index += size) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + size));
+  }
+  return btoa(binary);
 }
 
 /** Triggers a browser download of the estimate PDF. */

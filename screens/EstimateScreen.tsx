@@ -150,8 +150,9 @@ export default function EstimateScreen() {
                       <RenameLabel
                         label={labels.byReference[estimateDisplayRef(e)] || estimateDisplayRef(e)}
                         onSave={async next => {
-                          await saveDocumentLabel({ label: next, reference: estimateDisplayRef(e), estimateId: e.id });
+                          const saved = await saveDocumentLabel({ label: next, reference: estimateDisplayRef(e), estimateId: e.id });
                           setLocalTick(tick => tick + 1);
+                          return saved;
                         }}
                       />
                     </Td>

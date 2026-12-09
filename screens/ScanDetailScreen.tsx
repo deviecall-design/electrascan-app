@@ -375,8 +375,9 @@ export default function ScanDetailScreen() {
         <RenameLabel
           label={planLabel}
           onSave={async next => {
-            await saveDocumentLabel({ label: next, reference: estimateReference, scanId: id });
+            const saved = await saveDocumentLabel({ label: next, reference: estimateReference, scanId: id });
             setLabelTick(tick => tick + 1);
+            return saved;
           }}
         />
       )}

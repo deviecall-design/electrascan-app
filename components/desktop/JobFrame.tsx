@@ -96,13 +96,14 @@ export default function JobFrame() {
           <RenameLabel
             label={job.name}
             onSave={async next => {
-              await saveDocumentLabel({
+              const saved = await saveDocumentLabel({
                 label: next,
                 reference: job.reference,
                 estimateId: job.estimateId,
                 scanId: job.scanId,
               });
               setLocalTick(tick => tick + 1);
+              return saved;
             }}
           />
           <StagePipeline index={job.stage} />

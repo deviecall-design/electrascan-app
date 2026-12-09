@@ -37,8 +37,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       .then(({ data }) => {
         if (cancelled) return;
         setSession(data.session);
-        if (data.session) void provisionWorkspace();
-        else clearTenantIdCache();
+        if (data.session) {
+          void supabase.rpc("claim_workspace_invite").finally(() => {
+            void provisionWorkspace();
+          });
+        } else clearTenantIdCache();
       })
       .catch(() => {
         if (!cancelled) setSession(null);

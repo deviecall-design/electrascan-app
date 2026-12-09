@@ -6,16 +6,23 @@ export default function RenameLabel({
   onSave,
 }: {
   label: string;
-  onSave: (next: string) => Promise<void> | void;
+  onSave: (next: string) => Promise<{ where?: "database" | "browser" } | void> | void;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(label);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
   async function save() {
     setBusy(true);
     try {
-      await onSave(value);
+      const saved = await onSave(value);
+      const where = saved && typeof saved === "object" ? saved.where : undefined;
+      setNote(where === "browser"
+        ? "Saved on this browser. Apply the display_label migration to keep the name for the whole workspace."
+        : where === "database"
+          ? "Name saved."
+          : null);
       setEditing(false);
     } finally {
       setBusy(false);
@@ -24,16 +31,19 @@ export default function RenameLabel({
 
   if (!editing) {
     return (
-      <button
-        type="button"
-        onClick={() => {
-          setValue(label);
-          setEditing(true);
-        }}
-        style={button}
-      >
-        Rename
-      </button>
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            setValue(label);
+            setEditing(true);
+          }}
+          style={button}
+        >
+          Rename
+        </button>
+        {note && <p role="status" style={{ margin: "8px 0 0", color: C.textMuted, fontSize: 13 }}>{note}</p>}
+      </div>
     );
   }
 

@@ -18,7 +18,7 @@ import { resolveJobTarget } from "../lib/jobLink";
 import { contractIsFrozen, formatGstMoney, quoteContract } from "../lib/estimateTotal";
 import { savedContract } from "../lib/savedContract";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
-import { approvalFromRow } from "../lib/approvalStatus";
+import { approvalFromRow, contractBanner } from "../lib/approvalStatus";
 import { getActiveCompanyProfile } from "../services/companyProfile";
 import QueryBanner from "../components/QueryBanner";
 import ListQueryNotice, { noticeForLedger, type ListLoad } from "../components/ListQueryNotice";
@@ -87,13 +87,15 @@ export default function JobBurndownScreen() {
       value: estimate?.value,
       locked: contractIsFrozen(estimate),
     });
-    const approved = estimate ? ["approved", "materials_sent"].includes(approvalFromRow(estimate)) : false;
+    const approval = estimate ? approvalFromRow(estimate) : "";
+    const approved = approval === "approved" || approval === "materials_sent";
     const labels = indexRows(estimateRows as Array<Record<string, unknown>>, scanRows as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const reference = estimate?.reference || estimate?.ref || resolved.scans[0]?.estimate_ref || "";
     return {
       name: (reference && labels.byReference[reference]) || (resolved.scans[0]?.id && labels.byScanId[resolved.scans[0].id]) || "Untitled plan",
       reference,
       approved,
+      approval,
       sell: total.sellExGst,
       hours,
       labourDollars,
@@ -504,7 +506,7 @@ export default function JobBurndownScreen() {
         <PageHeader
           crumb="Jobs"
           title={job.name || "Job burndown"}
-          sub={[job.reference, job.approved ? "Approved contract" : "Projected from the latest estimate"].filter(Boolean).join(" · ")}
+          sub={[job.reference, job.approved ? "Approved contract" : job.approval === "sent_for_signature" ? "Sent for signature" : "Projected from the latest estimate"].filter(Boolean).join(" · ")}
         />
       )}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
@@ -518,11 +520,9 @@ export default function JobBurndownScreen() {
         </div>
       </div>
       <p role="status" style={{ color: C.ink, background: job.approved ? C.greenSoft : C.amberSoft, borderRadius: 12, padding: "12px 14px" }}>
-        {job.approved
-          ? (job.contractBasis === "saved"
-            ? `Approved contract. Saved contract ${formatGstMoney(job.contract, "inc")}. Costs reduce what is left of that price.`
-            : "Approved contract. Costs reduce what is left of that price.")
-          : "Projected. This estimate is not approved yet, so the baseline is the latest quote, not a signed contract."}
+        {job.approved && job.contractBasis === "saved"
+          ? `Approved contract. Saved contract ${formatGstMoney(job.contract, "inc")}. Costs reduce what is left of that price.`
+          : contractBanner(job.approval)}
       </p>
       {migrationNote && <p style={{ color: C.amber }}>{migrationNote}</p>}
       {actionNote && <p role="status" style={{ color: C.ink, background: C.bg, borderRadius: 12, padding: "12px 14px" }}>{actionNote}</p>}

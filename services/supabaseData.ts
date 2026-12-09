@@ -534,7 +534,7 @@ export async function deleteMilestoneClaim(id: string): Promise<{ ok: boolean; e
 export interface TenantInvite {
   id: string;
   email: string;
-  role: "owner" | "member";
+  role: "owner" | "member" | "director" | "office_admin";
   created_at?: string;
 }
 
@@ -560,7 +560,7 @@ export async function fetchTenantInvites() {
     .order("created_at", { ascending: false });
 }
 
-export async function createTenantInvite(email: string, role: "owner" | "member") {
+export async function createTenantInvite(email: string, role: "owner" | "member" | "director" | "office_admin") {
   const tenantId = await tenantForWrite();
   if (!tenantId) return { data: null, error: NO_WORKSPACE };
   const normalized = email.trim().toLowerCase();
