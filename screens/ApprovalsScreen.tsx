@@ -16,6 +16,7 @@ import { ensureMaterialsRequest } from "../services/materialsRequest";
 import { formatVerified, verifiedFromEstimate } from "../lib/takeoff";
 import { approvalFromRow, approvalStepIndex, type ApprovalStatus } from "../lib/approvalStatus";
 import { quoteStatusFromRecord, quoteStatusHeadline } from "../lib/quoteStatus";
+import { countNoun } from "../lib/countNoun";
 import { marginForQuote } from "../lib/margin";
 import { getActiveCompanyProfile } from "../services/companyProfile";
 import SignOrderStep from "../components/desktop/SignOrderStep";
@@ -150,7 +151,11 @@ export default function ApprovalsScreen() {
       />
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         <button type="button" onClick={() => window.print()} style={quiet}>Export audit log</button>
-        <button type="button" onClick={() => { if (heroRef) void setHeroApproval("sent_for_signature", `${heroRef} sent for approval`); }} style={quiet}>Send for approval</button>
+        {heroStatus === "approved" || heroStatus === "materials_sent" ? (
+          <span style={{ fontSize: 13, color: C.text, alignSelf: "center" }}>This quote is already approved.</span>
+        ) : (
+          <button type="button" onClick={() => { if (heroRef) void setHeroApproval("sent_for_signature", `${heroRef} sent for approval`); }} style={quiet}>Send for approval</button>
+        )}
       </div>
       {materialsNote && <p role="status" style={{ margin: "0 0 12px", color: C.text }}>{materialsNote}</p>}
       {hero && (
@@ -179,7 +184,7 @@ export default function ApprovalsScreen() {
       </div>
       {approvalTab === "audit" && (
         <Card style={{ padding: 16, marginBottom: 16 }}>
-          <p style={{ marginTop: 0, color: C.textMuted, fontSize: 13 }}>{(hero ? 1 : 0) + localEvents.length} timestamped events from this quote. New approve and return actions are appended and are not rewritten.</p>
+          <p style={{ marginTop: 0, color: C.text, fontSize: 13 }}>{countNoun((hero ? 1 : 0) + localEvents.length, "timestamped event")} from this quote. New approve and return actions are appended and are not rewritten.</p>
           {hero && <AuditRow ts={hero.created_at ? String(hero.created_at).slice(0, 16).replace("T", " ") : "Saved quote"} actor={company.name} role="Electrician" label={`${heroRef} ${heroQuote.label}`} note={heroQuote.copy} doc={heroRef} />}
           {localEvents.filter(event => event.doc === heroRef).map(event => <AuditRow key={event.id} {...event} />)}
           {!hero && <p style={{ color: C.textMuted }}>Save a quote and it will be listed here.</p>}

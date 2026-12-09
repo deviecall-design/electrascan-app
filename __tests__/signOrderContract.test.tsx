@@ -69,9 +69,13 @@ describe("Sign and order contract", () => {
     downloadEstimatePDF.mockClear();
     renderStep("approved", "EST-2611-0003");
 
-    expect(await screen.findByText("$31,809.25")).toBeInTheDocument();
+    const total = await screen.findByText("$31,809.25");
+    expect(total).toHaveStyle({ color: "rgb(15, 23, 42)", opacity: "1" });
+    expect(total.closest(".anim-in")).toBeNull();
+    expect(screen.getByText("Approved")).toHaveStyle({ backgroundColor: "rgb(236, 253, 245)", color: "rgb(6, 95, 70)" });
+    expect(screen.getAllByText("Takeoff 100% verified")[0]).toHaveStyle({ color: "rgb(31, 86, 230)", opacity: "1" });
     expect(screen.getAllByText("Approved total is fixed at $31,809.25; takeoff lines have changed since approval.").length).toBeGreaterThan(0);
-    expect(screen.getByText("This quote is approved.")).toBeInTheDocument();
+    expect(screen.getByText("This quote is approved.")).toHaveStyle({ color: "rgb(15, 23, 42)" });
     expect(screen.queryByRole("button", { name: "Send for signature" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Signer name")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Signer email")).not.toBeInTheDocument();

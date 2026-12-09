@@ -424,12 +424,12 @@ export default function SignOrderStep({
   });
 
   return (
-    <div className="es-split anim-in">
+    <div className="es-split">
       <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
         <Card style={{ padding: 22 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <h2 style={{ margin: 0, fontFamily: FONT.heading, fontSize: 20 }}>Quote breakdown</h2>
-            <strong style={{ color: C.orange }}>{verifiedLabel}</strong>
+            <strong style={{ color: C.orange, opacity: 1 }}>{verifiedLabel}</strong>
           </div>
           {priced.usingDetected && (
             <p style={{ color: C.amber, fontSize: 14 }}>No lines are confirmed yet. Showing the detected counts. Confirm them on review when you can.</p>
@@ -541,14 +541,23 @@ export default function SignOrderStep({
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <Card style={{ padding: 18 }}>
-          <div style={{ fontSize: 13, color: C.textMuted }}>Total inc GST</div>
-          <div style={{ fontFamily: FONT.heading, fontSize: 32, fontWeight: 700 }}>${formatAud(shownInc, !useFrozen)}</div>
+        <Card style={{ padding: 18, color: C.text }}>
+          <div style={{ fontSize: 13, color: C.text }}>Total inc GST</div>
+          <div style={{ fontFamily: FONT.heading, fontSize: 32, fontWeight: 800, color: C.text, opacity: 1 }}>${formatAud(shownInc, !useFrozen)}</div>
           {fixedNote && <p style={{ margin: "8px 0 0", fontSize: 13, color: C.text }}>{fixedNote}</p>}
-          <div style={{ color: C.orange, fontWeight: 600, marginTop: 6 }}>{verifiedLabel}</div>
-          <div style={{ marginTop: 8, fontSize: 14 }}>Quote {quoteRef || "not saved yet"}</div>
-          <div style={{ marginTop: 6, fontWeight: 600 }}>{quoteStatus.label}</div>
-          <div style={{ marginTop: 4, fontSize: 13, color: C.textMuted }}>{quoteStatus.copy}</div>
+          <div style={{ color: C.orange, fontWeight: 700, marginTop: 6, opacity: 1 }}>{verifiedLabel}</div>
+          <div style={{ marginTop: 8, fontSize: 14, color: C.text }}>Quote {quoteRef || "not saved yet"}</div>
+          {signed ? (
+            <div style={{ marginTop: 8 }}>
+              <span style={{ display: "inline-block", background: C.greenSoft, color: "#065F46", fontWeight: 700, fontSize: 13, borderRadius: 999, padding: "4px 10px" }}>{quoteStatus.label}</span>
+              <div style={{ marginTop: 6, fontSize: 14, color: C.text }}>{quoteStatus.copy}</div>
+            </div>
+          ) : (
+            <>
+              <div style={{ marginTop: 6, fontWeight: 600, color: C.text }}>{quoteStatus.label}</div>
+              <div style={{ marginTop: 4, fontSize: 13, color: C.text }}>{quoteStatus.copy}</div>
+            </>
+          )}
         </Card>
         {quoteRef && approval !== "approved" && approval !== "materials_sent" && (
           <GhostButton onClick={() => persistApproval("approved")}>Approve / mark signed</GhostButton>

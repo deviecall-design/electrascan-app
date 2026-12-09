@@ -35,5 +35,9 @@ describe("approved quote banner", () => {
     expect(await screen.findByText("EST-2611-0003 is approved for Mark Arnesen.")).toBeInTheDocument();
     expect(screen.getByText("Approved", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(/awaiting review/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send for approval" })).not.toBeInTheDocument();
+    expect(screen.getByText("This quote is already approved.")).toBeInTheDocument();
+    expect(screen.getByText(/1 timestamped event from this quote/)).toBeInTheDocument();
+    expect(screen.queryByText(/1 timestamped events/)).not.toBeInTheDocument();
   });
 });
