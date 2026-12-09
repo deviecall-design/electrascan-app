@@ -1,38 +1,31 @@
 /**
- * StatusPill — estimate status indicator. Ported from the mockup with the
- * same four states used on the Dashboard and Estimates table.
- *
- *   approved → green
- *   sent     → blue
- *   viewed   → neutral muted
- *   draft    → subtle grey
- *
- * If a status string doesn't match one of these, it falls back to the
- * "draft" treatment with the raw label — callers can extend the map by
- * passing extra states if needed (but prefer adding them here).
+ * Status pill for a saved quote. The words come from quoteStatusFromRecord
+ * so lists, badges, and Price and send share one label.
  */
 
 import React from "react";
-import { CheckCircle2, Send, Eye, FileEdit } from "lucide-react";
+import { CheckCircle2, Send, FileEdit } from "lucide-react";
 import { C, FONT } from "../../desktop/tokens";
+import { quoteStatusFromRecord, type QuoteStatusState } from "../../../lib/quoteStatus";
 
 export type EstimateStatus = "approved" | "sent" | "viewed" | "draft";
 
 interface StatusPillProps {
-  status: EstimateStatus | string;
+  status?: EstimateStatus | string;
+  record?: { approval_status?: string | null; status?: string | null } | null;
 }
 
-const MAP: Record<EstimateStatus, { bg: string; fg: string; icon: React.ReactNode; label: string }> = {
-  approved: { bg: C.greenSoft,  fg: C.green,     icon: <CheckCircle2 size={11} />, label: "Won" },
-  sent:     { bg: C.blueSoft,   fg: C.blue,      icon: <Send size={11} />,         label: "Sent" },
-  viewed:   { bg: C.borderSoft, fg: C.textMuted, icon: <Eye size={11} />,          label: "Viewed" },
-  draft:    { bg: C.bgSoft,     fg: C.textSubtle, icon: <FileEdit size={11} />,    label: "Draft" },
+const TONE: Record<QuoteStatusState, { bg: string; fg: string; icon: React.ReactNode }> = {
+  unsaved: { bg: C.bgSoft, fg: C.textSubtle, icon: <FileEdit size={11} /> },
+  ready_for_approval: { bg: C.bgSoft, fg: C.textSubtle, icon: <FileEdit size={11} /> },
+  sent_for_signature: { bg: C.blueSoft, fg: C.blue, icon: <Send size={11} /> },
+  approved: { bg: C.greenSoft, fg: C.green, icon: <CheckCircle2 size={11} /> },
+  materials_sent: { bg: C.greenSoft, fg: C.green, icon: <CheckCircle2 size={11} /> },
 };
 
-export default function StatusPill({ status }: StatusPillProps) {
-  const conf =
-    (MAP as Record<string, typeof MAP.approved>)[status] ??
-    { bg: C.bgSoft, fg: C.textSubtle, icon: null, label: status };
+export default function StatusPill({ status, record }: StatusPillProps) {
+  const quote = quoteStatusFromRecord(record ?? (status ? { status } : null));
+  const conf = TONE[quote.state];
 
   return (
     <span
@@ -50,7 +43,7 @@ export default function StatusPill({ status }: StatusPillProps) {
       }}
     >
       {conf.icon}
-      {conf.label}
+      {quote.label}
     </span>
   );
 }

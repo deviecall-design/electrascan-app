@@ -16,6 +16,7 @@ vi.mock("../services/supabaseData", () => ({
   fetchEstimates: vi.fn().mockResolvedValue({ data: [], error: null }),
   insertScan: vi.fn(),
   updateScan: vi.fn(),
+  fetchMyMembership: async () => ({ data: null, error: null }),
 }));
 
 import ScanDetailScreen from "../screens/ScanDetailScreen";

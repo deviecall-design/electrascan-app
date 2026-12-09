@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contractIsFrozen, estimateTotal, formatGstMoney, quoteContract } from "../lib/estimateTotal";
 import { paymentSchedule } from "../lib/burndown";
-import { formatAud } from "../lib/quoteTotals";
+import { formatAud, roundCents } from "../lib/quoteTotals";
 
 describe("estimateTotal", () => {
   it("uses priced lines and the estimate margin, not a stale saved value", () => {
@@ -39,7 +39,7 @@ describe("estimateTotal", () => {
     expect(total.incGst).toBe(31809.25);
     expect(total.contractExGst).toBe(28917.5);
     expect(formatAud(total.incGst)).toBe("31,809.25");
-    expect(paymentSchedule(total.incGst)[0].amount).toBe(Math.round(31809.25 * 0.1));
+    expect(paymentSchedule(total.incGst)[0].amount).toBe(roundCents(31809.25 * 0.1));
   });
 
   it("freezes a sent quote on the saved inc-GST total", () => {

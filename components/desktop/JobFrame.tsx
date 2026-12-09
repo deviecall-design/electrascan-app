@@ -5,7 +5,8 @@ import useSupabaseQuery from "../../hooks/useSupabaseQuery";
 import { fetchEstimates, fetchScans } from "../../services/supabaseData";
 import { readDetectedItems } from "../../lib/scanRecord";
 import { resolveJobTarget } from "../../lib/jobLink";
-import { quoteContract } from "../../lib/estimateTotal";
+import { contractIsFrozen, quoteContract } from "../../lib/estimateTotal";
+import { savedContract } from "../../lib/savedContract";
 import { indexRows, readLocalDocumentLabels } from "../../lib/documentLabel";
 import { saveDocumentLabel } from "../../services/documentLabel";
 import RenameLabel from "./RenameLabel";
@@ -49,7 +50,15 @@ export default function JobFrame() {
     const scan = resolved.scans[0] as { id?: string; file_name?: string | null; client?: string | null; detected_items?: unknown } | undefined;
     const labels = indexRows(estimates as Array<Record<string, unknown>>, scans as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const items = resolved.scans.flatMap(row => readDetectedItems((row as { detected_items?: unknown }).detected_items));
+    const money = {
+      items,
+      subtotal: estimate?.subtotal,
+      marginPct: estimate?.margin_pct,
+      value: estimate?.value,
+      locked: contractIsFrozen(estimate),
+    };
     const total = quoteContract(estimate, items);
+    const locked = savedContract(money);
     const margin = total.marginPct;
     const approval = estimate ? approvalFromRow(estimate) : "";
     const reference = estimate?.reference || estimate?.ref || scan && (scan as { estimate_ref?: string }).estimate_ref || "";
@@ -59,8 +68,8 @@ export default function JobFrame() {
       estimateId: estimate?.id,
       reference,
       scanId: scan?.id,
-      contract: total.incGst,
-      contractExGst: total.contractExGst,
+      contract: locked.incGst,
+      contractExGst: locked.exGst,
       margin,
       approved: approval === "approved" || approval === "materials_sent",
       approval,

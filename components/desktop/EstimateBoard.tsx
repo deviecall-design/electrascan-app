@@ -48,6 +48,7 @@ export default function EstimateBoard({
   client,
   site,
   status,
+  statusCopy,
   date,
   totals,
   marginPct,
@@ -85,6 +86,7 @@ export default function EstimateBoard({
   client: string;
   site: string;
   status: string;
+  statusCopy?: string;
   date: string;
   totals: QuoteTotals;
   marginPct: number;
@@ -144,7 +146,7 @@ export default function EstimateBoard({
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, flex: "1 1 280px" }}>
             <Fact label="Client" value={client} />
             <Fact label="Site" value={site} />
-            <Fact label="Status" value={status} />
+            <Fact label="Status" value={status} note={statusCopy} />
             <Fact label="Date" value={date} />
           </div>
         </div>
@@ -357,11 +359,12 @@ function SummaryLine({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", color: C.textMuted }}>{label}</div>
       <div style={{ fontWeight: 650, overflowWrap: "anywhere" }}>{value}</div>
+      {note ? <div style={{ marginTop: 2, fontSize: 12, color: C.textMuted }}>{note}</div> : null}
     </div>
   );
 }

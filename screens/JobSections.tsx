@@ -4,6 +4,7 @@ import { C, FONT } from "../components/desktop/tokens";
 import { Card } from "../components/ui/anthropic";
 import { formatAud } from "../lib/quoteTotals";
 import { formatGstMoney } from "../lib/estimateTotal";
+import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import { paymentSchedule } from "../lib/burndown";
 import { readScopeFromEstimate } from "../lib/scopeOfWorks";
 import { ScopePreview } from "../components/desktop/ScopeOfWorksCard";
@@ -21,7 +22,7 @@ export function JobEstimateTab() {
       <p style={{ color: C.textMuted }}>
         {job.reference || "No estimate saved yet"} · {job.margin}% margin · {formatGstMoney(job.contract, "inc")}
       </p>
-      <p>{job.approved ? "This quote is approved." : "This quote is still moving through approval."}</p>
+      <p>{quoteStatusFromRecord(job.approval ? { approval_status: job.approval } : null).copy}</p>
       {job.scanId ? (
         <Link to={`/detection/${job.scanId}?estimate=${encodeURIComponent(job.reference || job.estimateId || "")}`} style={action}>Open estimate</Link>
       ) : (

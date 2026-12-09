@@ -109,17 +109,20 @@ export function iou(a: SampleBox, b: SampleBox): number {
   return union <= 0 ? 0 : inter / union;
 }
 
+/** True when two boxes are the same symbol: IoU, or centres closer than 0.45 of the larger side. */
+export function boxesCrowd(a: SampleBox, b: SampleBox, overlap = 0.35): boolean {
+  if (iou(a, b) >= overlap) return true;
+  const left = boxCenter(a);
+  const right = boxCenter(b);
+  const limit = 0.45 * Math.max(a.w, a.h, b.w, b.h);
+  return Math.hypot(left.x - right.x, left.y - right.y) < limit;
+}
+
 export function nms(hits: SymbolHit[], overlap = 0.35): SymbolHit[] {
   const ordered = hits.slice().sort((a, b) => b.confidence - a.confidence);
   const kept: SymbolHit[] = [];
   for (const hit of ordered) {
-    const center = boxCenter(hit.box);
-    const crowded = kept.some(other => {
-      if (iou(hit.box, other.box) >= overlap) return true;
-      const otherCenter = boxCenter(other.box);
-      const limit = 0.45 * Math.max(hit.box.w, hit.box.h, other.box.w, other.box.h);
-      return Math.hypot(center.x - otherCenter.x, center.y - otherCenter.y) < limit;
-    });
+    const crowded = kept.some(other => boxesCrowd(hit.box, other.box, overlap));
     if (!crowded) kept.push(hit);
   }
   return kept;

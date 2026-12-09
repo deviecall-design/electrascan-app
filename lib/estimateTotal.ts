@@ -2,9 +2,16 @@
  * One quoted total for an estimate.
  *
  * A draft follows the priced takeoff lines, then the saved subtotal.
- * A quote that has been sent or approved stays on the subtotal and the
- * GST-inclusive value saved with it. Later takeoff edits do not move
- * that contract. Margin is the estimate's own margin.
+ * A quote that has been sent or approved stays on the contract saved
+ * with it. Later takeoff edits do not move that contract.
+ *
+ * The contract dollars are the persisted GST-inclusive `value` when it
+ * is present (the same figure `savedContract` uses). When that value
+ * was computed from the saved subtotal, margin, and GST, the frozen
+ * breakdown stays on the subtotal and the dollars match. When the two
+ * disagree, the stored value wins so lists, the job header, burndown,
+ * and project reports cannot show different contracts. Margin is the
+ * estimate's own margin.
  */
 
 import { approvalFromRow } from "./approvalStatus";
@@ -66,33 +73,68 @@ export function quoteContract(
   });
 }
 
+/** Persisted GST-inclusive contract. Shared with `savedContract`. */
+export function storedContractValue(value: number | null | undefined): { incGst: number; exGst: number; gst: number } | null {
+  const amount = Number(value ?? 0);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const incGst = roundCents(amount);
+  const exGst = roundCents(incGst / (1 + AU_GST_RATE));
+  return { incGst, exGst, gst: roundCents(incGst - exGst) };
+}
+
 function frozenContract(input: EstimateTotalInput): EstimateTotal {
   const marginPct = marginForQuote(input.marginPct);
   const savedSubtotal = Number(input.subtotal ?? 0);
-  if (Number.isFinite(savedSubtotal) && savedSubtotal > 0) {
+  const hasSubtotal = Number.isFinite(savedSubtotal) && savedSubtotal > 0;
+  const stored = storedContractValue(input.value);
+
+  if (hasSubtotal) {
     const totals = computeQuoteTotals(savedSubtotal, marginPct);
+    const subtotalEx = roundCents(totals.subtotal + totals.marginAmount);
+    if (!stored || (stored.incGst === totals.total && stored.exGst === subtotalEx)) {
+      return {
+        sellExGst: totals.subtotal,
+        marginPct: totals.marginPct,
+        marginExGst: totals.marginAmount,
+        contractExGst: subtotalEx,
+        gst: totals.gst,
+        incGst: totals.total,
+        basis: "subtotal",
+      };
+    }
     return {
       sellExGst: totals.subtotal,
       marginPct: totals.marginPct,
-      marginExGst: totals.marginAmount,
-      contractExGst: roundCents(totals.subtotal + totals.marginAmount),
-      gst: totals.gst,
-      incGst: totals.total,
-      basis: "subtotal",
+      marginExGst: roundCents(stored.exGst - totals.subtotal),
+      contractExGst: stored.exGst,
+      gst: stored.gst,
+      incGst: stored.incGst,
+      basis: "stored",
     };
   }
-  const incGst = roundCents(Number(input.value) || 0);
-  const contractExGst = roundCents(incGst / (1 + AU_GST_RATE));
-  const gst = roundCents(incGst - contractExGst);
-  const divisor = 1 + marginPct / 100;
-  const sellExGst = divisor > 0 ? roundCents(contractExGst / divisor) : contractExGst;
+
+  if (stored) {
+    const contractExGst = stored.exGst;
+    const divisor = 1 + marginPct / 100;
+    const sellExGst = divisor > 0 ? roundCents(contractExGst / divisor) : contractExGst;
+    return {
+      sellExGst,
+      marginPct,
+      marginExGst: roundCents(contractExGst - sellExGst),
+      contractExGst,
+      gst: stored.gst,
+      incGst: stored.incGst,
+      basis: "stored",
+    };
+  }
+
   return {
-    sellExGst,
+    sellExGst: 0,
     marginPct,
-    marginExGst: roundCents(contractExGst - sellExGst),
-    contractExGst,
-    gst,
-    incGst,
+    marginExGst: 0,
+    contractExGst: 0,
+    gst: 0,
+    incGst: 0,
     basis: "stored",
   };
 }
