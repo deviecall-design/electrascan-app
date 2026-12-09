@@ -34,6 +34,7 @@ vi.mock("../services/supabaseData", () => ({
   fetchEstimates: (...args: unknown[]) => fetchEstimates(...args),
   insertScan: vi.fn(),
   updateScan: vi.fn(),
+  fetchMyMembership: async () => ({ data: null, error: null }),
 }));
 
 import ScanDetailScreen from "../screens/ScanDetailScreen";
@@ -108,5 +109,33 @@ describe("Price & send labour breakdown", () => {
     expect(screen.getByText("$1,650.00")).toBeInTheDocument();
     expect(screen.queryByText("Labour $0.00")).not.toBeInTheDocument();
     expect(screen.queryByText("Materials $1,200.00")).not.toBeInTheDocument();
+  });
+
+  it("shows the saved approval on Price and send instead of Draft", async () => {
+    fetchEstimates.mockResolvedValue({
+      data: [{
+        id: "est-0003",
+        reference: "EST-2611-0003",
+        margin_pct: 25,
+        subtotal: 23134,
+        value: 31809.25,
+        status: "approved",
+        approval_status: "approved",
+      }],
+      error: null,
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/detection/scan-0003?estimate=EST-2611-0003"]}>
+        <Routes>
+          <Route path="/detection/:id" element={<ScanDetailScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Price & send" }));
+    expect(await screen.findByText("Approved", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("This quote is approved.")).toBeInTheDocument();
+    expect(screen.queryByText("Draft", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText(/awaiting review/i)).not.toBeInTheDocument();
   });
 });

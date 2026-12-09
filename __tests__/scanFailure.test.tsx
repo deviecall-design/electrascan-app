@@ -18,6 +18,7 @@ vi.mock("../services/supabaseData", () => ({
   fetchScanById: (...args: unknown[]) => fetchScanById(...args),
   insertScan: vi.fn(),
   updateScan: vi.fn(),
+  fetchMyMembership: async () => ({ data: null, error: null }),
 }));
 
 import DetectionScreen from "../screens/DetectionScreen";

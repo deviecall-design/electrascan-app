@@ -284,7 +284,11 @@ table {
 .es-btn-ghost:hover { background-color: var(--es-bg-soft); }
 
 /* Anthropic-style motion vocabulary — kept minimal and reusable. */
-@keyframes es-fadeInUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+/* Opacity only. animation-fill-mode: both keeps the last keyframe, and a
+   transform there becomes the containing block for position:fixed
+   descendants, so the cost drawer stretches with the page instead of
+   the viewport. */
+@keyframes es-fadeInUp { from { opacity: 0; } to { opacity: 1; } }
 @keyframes es-pulse     { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 @keyframes es-spin      { to { transform: rotate(360deg); } }
 @keyframes es-dot       { 0%, 20% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.2; } }
@@ -500,6 +504,25 @@ table {
   background: #fff;
 }
 .es-plan-actions button { min-height: 44px; flex: 1; }
+
+@media print {
+  .es-sidebar-desktop,
+  .es-bottom-nav,
+  .es-topbar,
+  .es-cost-drawer { display: none !important; }
+  .es-shell,
+  .es-main,
+  .es-page {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .es-page { padding: 0 !important; max-width: none !important; }
+  .es-scroll-x { overflow: visible !important; }
+}
 .es-match-sheet {
   display: flex;
   flex-direction: column;

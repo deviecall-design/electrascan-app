@@ -14,7 +14,10 @@ import { loadLabourCard } from "../lib/labourRates";
 import { loadPriceList } from "../lib/contractorPrices";
 import type { StoredContractorPrice } from "../lib/priceFile";
 import { readDetectedItems } from "../lib/scanRecord";
-import { quoteContract } from "../lib/estimateTotal";
+import { contractIsFrozen } from "../lib/estimateTotal";
+import { savedContract } from "../lib/savedContract";
+import { paymentSchedule } from "../lib/burndown";
+import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import { draftInvoice, toMyobCsv, toXeroCsv, type DraftInvoice } from "../lib/invoiceExport";
 import { loadDefaultMargin } from "../lib/margin";
 import { milestoneAfterSave } from "../lib/progressClaim";
@@ -37,21 +40,9 @@ interface Milestone {
 }
 
 function scheduleFor(contract: number): Milestone[] {
-  const rows: Array<[string, string, string, number]> = [
-    ["deposit", "Deposit on signing", "On acceptance", 0.1],
-    ["rough-in", "Rough-in complete", "Cabling complete", 0.2],
-    ["first-fix", "First fix complete", "First fix signed off", 0.25],
-    ["second-fix", "Second fix complete", "Second fix signed off", 0.25],
-    ["pc", "Practical completion", "Test and compliance", 0.15],
-    ["retention", "Retention holdback", "Released after the defect period", 0.05],
-  ];
-  return rows.map(([id, label, description, share]) => ({
-    id,
-    label,
-    description,
-    pct: Math.round(share * 100),
-    amount: Math.round(contract * share),
-    status: "pending",
+  return paymentSchedule(contract).map(row => ({
+    ...row,
+    status: "pending" as const,
     invRef: null,
   }));
 }
@@ -86,12 +77,18 @@ function projectsFrom(estimates: any[], scans: any[], rates: RateLike[] = [], pr
   const fromEstimates: ProjectRow[] = estimates.map(row => {
     const lines = linesOf(row);
     const scan = scans.find(item => item.estimate_ref && item.estimate_ref === (row.reference || row.ref));
-    const total = quoteContract(row, readDetectedItems(scan?.detected_items));
+    const locked = savedContract({
+      items: readDetectedItems(scan?.detected_items),
+      subtotal: row.subtotal,
+      marginPct: row.margin_pct,
+      value: row.value,
+      locked: contractIsFrozen(row),
+    });
     return {
       id: row.id,
       client: row.client ?? null,
       project_name: row.project_name ?? null,
-      value: total.incGst,
+      value: locked.incGst,
       subtotal: Number(row.subtotal) || 0,
       margin_pct: typeof row.margin_pct === "number" ? row.margin_pct : null,
       status: row.status || "draft",
@@ -314,7 +311,7 @@ export default function ProjectReportsScreen() {
           hint={fromQuote ? `${marginPct}% from the estimate` : `${marginPct}% on materials, quote not saved`}
           icon={<Target size={16} />}
         />
-        <Mini label="Status" value={selected?.status === "approved" ? "Won" : (selected?.status || "—")} hint="Estimate status" icon={<Clock size={16} />} />
+        <Mini label="Status" value={selected ? quoteStatusFromRecord(selected).label : "—"} hint={selected ? quoteStatusFromRecord(selected).copy : "Estimate status"} icon={<Clock size={16} />} />
       </div>
 
       <ListQueryNotice

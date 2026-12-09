@@ -14,7 +14,8 @@ import { materialsFromTakeoff } from "../lib/materialsRequest";
 import { readDetectedItems, type StoredDetectedItem } from "../lib/scanRecord";
 import { ensureMaterialsRequest } from "../services/materialsRequest";
 import { formatVerified, verifiedFromEstimate } from "../lib/takeoff";
-import { APPROVAL_LABEL, approvalFromRow, approvalHeadline, approvalStepIndex, type ApprovalStatus } from "../lib/approvalStatus";
+import { approvalFromRow, approvalStepIndex, type ApprovalStatus } from "../lib/approvalStatus";
+import { quoteStatusFromRecord, quoteStatusHeadline } from "../lib/quoteStatus";
 import { marginForQuote } from "../lib/margin";
 import { getActiveCompanyProfile } from "../services/companyProfile";
 import SignOrderStep from "../components/desktop/SignOrderStep";
@@ -100,6 +101,7 @@ export default function ApprovalsScreen() {
     fileName: heroScan?.file_name,
   });
   const heroStatus = hero ? statusOf(hero) : "ready_for_approval";
+  const heroQuote = quoteStatusFromRecord(hero ? { approval_status: heroStatus } : null);
   const heroName = (heroRef && labels.byReference[heroRef]) || heroClient;
   const prior = awaiting.find((row: { reference?: string; ref?: string; id?: string }) => hero && estimateDisplayRef(row) !== heroRef && (labels.byReference[estimateDisplayRef(row)] || "").replace(/\s*\(v\d+\)$/i, "") === heroName.replace(/\s*\(v\d+\)$/i, ""));
   const priorTotal = prior ? quoteContract(prior, readDetectedItems(scans.find((scan: { estimate_ref?: string | null }) => scan.estimate_ref === estimateDisplayRef(prior))?.detected_items)).incGst : null;
@@ -154,17 +156,19 @@ export default function ApprovalsScreen() {
       {hero && (
         <div style={{ background: heroStatus === "approved" || heroStatus === "materials_sent" ? "linear-gradient(135deg,#065F46,#022C22)" : "linear-gradient(135deg,#1A3A5C,#0D1B2A)", borderRadius: 14, padding: "18px 22px", marginBottom: 16, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "#93C5FD", letterSpacing: "0.04em", textTransform: "uppercase" }}>{heroStatus === "approved" || heroStatus === "materials_sent" ? "Approved" : "Pending approval"}</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#fff", marginTop: 4 }}>{approvalHeadline(heroStatus, heroRef, heroClient)}</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "#93C5FD", letterSpacing: "0.04em", textTransform: "uppercase" }}>{heroQuote.label}</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "#fff", marginTop: 4 }}>{quoteStatusHeadline(heroQuote, heroRef, heroClient)}</div>
             <div style={{ fontSize: 13, color: "#CBD5E1", marginTop: 4 }}>
               {formatGstMoney(heroTotal, "inc")}
               {heroDelta != null ? ` · ${heroDelta >= 0 ? "+" : "−"}${formatGstMoney(Math.abs(heroDelta), "inc")} vs the previous estimate` : ""}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" onClick={() => void setHeroApproval("approved", `${heroRef} approved`)} style={{ ...actionBtn, background: "#10B981" }}>Approve</button>
-            <button type="button" onClick={() => void setHeroApproval("ready_for_approval", `${heroRef} returned`)} style={{ ...actionBtn, background: "#EF4444" }}>Return</button>
-          </div>
+          {heroStatus === "approved" || heroStatus === "materials_sent" ? null : (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" onClick={() => void setHeroApproval("approved", `${heroRef} approved`)} style={{ ...actionBtn, background: "#10B981" }}>Approve</button>
+              <button type="button" onClick={() => void setHeroApproval("ready_for_approval", `${heroRef} returned`)} style={{ ...actionBtn, background: "#EF4444" }}>Return</button>
+            </div>
+          )}
         </div>
       )}
       <ApprovalStepper status={heroStatus} />
@@ -176,7 +180,7 @@ export default function ApprovalsScreen() {
       {approvalTab === "audit" && (
         <Card style={{ padding: 16, marginBottom: 16 }}>
           <p style={{ marginTop: 0, color: C.textMuted, fontSize: 13 }}>{(hero ? 1 : 0) + localEvents.length} timestamped events from this quote. New approve and return actions are appended and are not rewritten.</p>
-          {hero && <AuditRow ts={hero.created_at ? String(hero.created_at).slice(0, 16).replace("T", " ") : "Saved quote"} actor={company.name} role="Electrician" label={`${heroRef} ${APPROVAL_LABEL[heroStatus]}`} note={heroName} doc={heroRef} />}
+          {hero && <AuditRow ts={hero.created_at ? String(hero.created_at).slice(0, 16).replace("T", " ") : "Saved quote"} actor={company.name} role="Electrician" label={`${heroRef} ${heroQuote.label}`} note={heroQuote.copy} doc={heroRef} />}
           {localEvents.filter(event => event.doc === heroRef).map(event => <AuditRow key={event.id} {...event} />)}
           {!hero && <p style={{ color: C.textMuted }}>Save a quote and it will be listed here.</p>}
         </Card>
@@ -204,7 +208,7 @@ export default function ApprovalsScreen() {
               rows={awaiting.map((row: { id: string; client?: string; value?: number; subtotal?: number | null; margin_pct?: number | null; status?: string; approval_status?: string; reference?: string; ref?: string }) => ({
                 id: row.id,
                 label: labels.byReference[estimateDisplayRef(row)] || estimateDisplayRef(row),
-                detail: `${estimateDisplayRef(row)} · ${formatGstMoney(quoteContract(row, readDetectedItems((scans as Array<{ estimate_ref?: string | null; detected_items?: unknown }>).find(scan => scan.estimate_ref === estimateDisplayRef(row))?.detected_items)).incGst, "inc")} · ${APPROVAL_LABEL[statusOf(row)]}`,
+                detail: `${estimateDisplayRef(row)} · ${formatGstMoney(quoteContract(row, readDetectedItems((scans as Array<{ estimate_ref?: string | null; detected_items?: unknown }>).find(scan => scan.estimate_ref === estimateDisplayRef(row))?.detected_items)).incGst, "inc")} · ${quoteStatusFromRecord({ approval_status: statusOf(row), status: row.status }).label}`,
                 href: approvalsHref(scans.find((scan: { estimate_ref?: string | null }) => scan.estimate_ref === estimateDisplayRef(row))?.id, estimateDisplayRef(row)),
                 active: estimateDisplayRef(row) === reference,
               }))}

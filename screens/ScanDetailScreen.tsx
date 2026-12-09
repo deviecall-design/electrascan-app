@@ -92,9 +92,9 @@ import { downloadEstimatePDF } from "../utils/estimatePdf";
 import SourcePlanPreview from "../components/SourcePlanPreview";
 import { ariesMarginSuggestion } from "../lib/ariesSuggestion";
 import { lineTotal as qtyRateTotal } from "../lib/quoteTotals";
-import { quoteBoardStatus } from "../lib/approvalStatus";
 import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
 import { bindOpenedEstimate } from "../lib/quotePanel";
+import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import { clampMargin, loadDefaultMargin } from "../lib/margin";
 import { mapDetectionToQuoteItems, formatQtyRate, type ScanQuoteItem } from "../lib/scanQuote";
 import { rememberPlanContext, recallPlanContext } from "../lib/planContext";
@@ -492,7 +492,7 @@ export default function ScanDetailScreen() {
           planLabel={planLabel}
           scanId={id}
           boundReference={searchParams.get("estimate") || liveScan?.estimate_ref || null}
-          estimates={labelEstimates as Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null }>}
+          estimates={labelEstimates as Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; approval_status?: string | null; status?: string | null }>}
           minVerifiedPct={minVerifiedPct}
           onSaved={ref => {
             setSavedRef(ref);
@@ -1429,7 +1429,7 @@ function StepQuote({
   planLabel?: string;
   scanId?: string;
   boundReference?: string | null;
-  estimates?: Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null }>;
+  estimates?: Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; approval_status?: string | null; status?: string | null }>;
   minVerifiedPct?: number | null;
   onSaved?: (reference: string) => void;
 }) {
@@ -1464,6 +1464,9 @@ function StepQuote({
     estimates,
     items: source.map(item => ({ qty: item.qty, unitPrice: unitPriceOf(item), status: item.status })),
   });
+  const openedQuote = (boundReference || "").trim()
+    ? estimates.find(item => item.id === boundReference || item.reference === boundReference || item.ref === boundReference) ?? null
+    : null;
 
   useEffect(() => {
     if (bound?.estimateId) {
@@ -1718,6 +1721,10 @@ function StepQuote({
     setExcelPreview(null);
   }
 
+  const quoteStatus = openedQuote
+    ? quoteStatusFromRecord(openedQuote)
+    : quoteStatusFromRecord(saveMessage ? { approval_status: "ready_for_approval" } : null);
+
   const blockReason = source.length === 0
     ? "No billable lines on this quote yet. Confirm items on the takeoff first."
     : sendBlocked
@@ -1738,7 +1745,8 @@ function StepQuote({
       planLabel={planLabel || cleanDocumentName(sourceFileName)}
       client={displayClient({ client: clientName, fileName: sourceFileName, drawingFile: sourceFileName })}
       site={sourceFileName || "Site not set"}
-      status={quoteBoardStatus(bound?.approval, Boolean(saveMessage))}
+      status={quoteStatus.label}
+      statusCopy={quoteStatus.copy}
       date={new Date().toLocaleDateString("en-AU")}
       totals={totals}
       marginPct={marginPct}

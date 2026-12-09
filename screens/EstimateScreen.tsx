@@ -28,6 +28,7 @@ import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { saveDocumentLabel } from "../services/documentLabel";
 import RenameLabel from "../components/desktop/RenameLabel";
 import { verifiedFromEstimate } from "../lib/takeoff";
+import { quoteStatusFromRecord } from "../lib/quoteStatus";
 
 export default function EstimateScreen() {
   const navigate = useNavigate();
@@ -79,7 +80,7 @@ export default function EstimateScreen() {
             ["Draft", "draft"],
             ["Sent", "sent"],
             ["Viewed", "viewed"],
-            ["Won", "approved"],
+            ["Approved", "approved"],
           ] as const).map(([label, value]) => (
             <button
               key={value}
@@ -132,6 +133,7 @@ export default function EstimateScreen() {
             <tbody>
               {liveEstimates.filter((e: any) => filter === "All" || e.status === filter).map((e: any) => {
                 const days = daysSinceSent(e);
+                const quoteStatus = quoteStatusFromRecord(e);
                 return (
                   <tr
                     key={e.id ?? e.reference ?? e.ref ?? e.r}
@@ -165,7 +167,10 @@ export default function EstimateScreen() {
                     <Td label="Verified">
                       {verifiedFromEstimate(e) == null ? "—" : `Takeoff ${verifiedFromEstimate(e)}% verified`}
                     </Td>
-                    <Td label="Status"><StatusPill status={e.status} /></Td>
+                    <Td label="Status">
+                      <StatusPill record={e} />
+                      <div style={{ marginTop: 4, fontSize: 12, color: C.textMuted }}>{quoteStatus.copy}</div>
+                    </Td>
                     <Td align="right" muted label="Sent">
                       <span style={{ fontStyle: "italic", fontSize: 13 }}>
                         {days == null ? "—" : `${days}d ago`}
