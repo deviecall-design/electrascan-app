@@ -44,6 +44,8 @@ export default function TakeoffWorkspace({
   items,
   file,
   fileName,
+  planState = "idle",
+  onPlanFile,
   marginPct,
   minVerifiedPct,
   onChange,
@@ -54,6 +56,8 @@ export default function TakeoffWorkspace({
   items: StoredDetectedItem[];
   file: File | null;
   fileName?: string;
+  planState?: "idle" | "loading" | "missing" | "ready";
+  onPlanFile?: (file: File) => void;
   marginPct: number;
   minVerifiedPct: number | null;
   onChange: (items: StoredDetectedItem[]) => void;
@@ -109,10 +113,14 @@ export default function TakeoffWorkspace({
   useEffect(() => {
     let cancelled = false;
     if (authIsDisabled()) return undefined;
-    fetchMyMembership().then(result => {
-      const role = (result.data as { role?: string } | null)?.role;
-      if (!cancelled && role) setActorRole(role);
-    }).catch(() => undefined);
+    try {
+      void Promise.resolve(fetchMyMembership()).then(result => {
+        const role = (result?.data as { role?: string } | null)?.role;
+        if (!cancelled && role) setActorRole(role);
+      }).catch(() => undefined);
+    } catch {
+      /* A missing membership must not take the takeoff down. */
+    }
     return () => { cancelled = true; };
   }, []);
 
@@ -756,20 +764,41 @@ export default function TakeoffWorkspace({
         </section>
       </Card>
       </div>
-      {file && !addGroup && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button
-            type="button"
-            aria-expanded={planOpen}
-            onClick={() => setPlanOpen(open => !open)}
-            style={{ ...actionStyle(C.text, true), alignSelf: "flex-start" }}
-          >
-            {planOpen ? "Hide plan" : "View on plan"}
-          </button>
-          {!findMode && (
-            <button type="button" onClick={toggleFind} style={{ ...actionStyle(C.orange), alignSelf: "flex-start" }}>
-              Find all like this
-            </button>
+      {!addGroup && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", width: "100%" }}>
+          {file ? (
+            <>
+              <button
+                type="button"
+                aria-expanded={planOpen}
+                onClick={() => setPlanOpen(open => !open)}
+                style={{ ...actionStyle(C.text, true), alignSelf: "flex-start" }}
+              >
+                {planOpen ? "Hide plan" : "View on plan"}
+              </button>
+              {!findMode && (
+                <button type="button" onClick={toggleFind} style={{ ...actionStyle(C.orange), alignSelf: "flex-start" }}>
+                  Find all like this
+                </button>
+              )}
+            </>
+          ) : (
+            <label style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%", fontSize: 14, color: C.textMuted }}>
+              {planState === "loading"
+                ? "Loading the plan…"
+                : "Find all like this needs the plan PDF. Re-upload it and it is kept with this scan."}
+              <input
+                aria-label="Re-upload the plan"
+                type="file"
+                accept=".pdf,.png,application/pdf,image/png"
+                onChange={event => {
+                  const next = event.target.files?.[0];
+                  if (next) onPlanFile?.(next);
+                  event.target.value = "";
+                }}
+                style={{ minHeight: 44, maxWidth: "100%", fontSize: 16 }}
+              />
+            </label>
           )}
         </div>
       )}

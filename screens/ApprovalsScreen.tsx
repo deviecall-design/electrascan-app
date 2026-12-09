@@ -5,7 +5,7 @@ import { PageHeader, Card, Footer, EmptyState } from "../components/ui/anthropic
 import useSupabaseQuery from "../hooks/useSupabaseQuery";
 import { fetchEstimates, fetchScans } from "../services/supabaseData";
 import { estimateDisplayRef, formatQuotedValue } from "../lib/estimateMoney";
-import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
+import { formatGstMoney, quoteContract } from "../lib/estimateTotal";
 import { linesFromDetected, materialsExGst } from "../lib/variationDiff";
 import { approvalsHref } from "../lib/approvalsLink";
 import { displayClient } from "../lib/jobLink";
@@ -90,12 +90,7 @@ export default function ApprovalsScreen() {
   const hero = selectedEstimate || awaiting[0] || null;
   const heroRef = hero ? estimateDisplayRef(hero) : "";
   const heroScan = scans.find((scan: { estimate_ref?: string | null }) => scan.estimate_ref === heroRef);
-  const heroTotal = hero ? estimateTotal({
-    items: readDetectedItems(heroScan?.detected_items),
-    subtotal: hero.subtotal,
-    marginPct: hero.margin_pct,
-    value: hero.value,
-  }).incGst : 0;
+  const heroTotal = hero ? quoteContract(hero, readDetectedItems(heroScan?.detected_items)).incGst : 0;
   const heroClient = displayClient({
     client: heroScan?.client || hero?.client,
     projectName: hero?.project_name,
@@ -106,12 +101,7 @@ export default function ApprovalsScreen() {
   const heroQuote = quoteStatusFromRecord(hero ? { approval_status: heroStatus } : null);
   const heroName = (heroRef && labels.byReference[heroRef]) || heroClient;
   const prior = awaiting.find((row: { reference?: string; ref?: string; id?: string }) => hero && estimateDisplayRef(row) !== heroRef && (labels.byReference[estimateDisplayRef(row)] || "").replace(/\s*\(v\d+\)$/i, "") === heroName.replace(/\s*\(v\d+\)$/i, ""));
-  const priorTotal = prior ? estimateTotal({
-    items: readDetectedItems(scans.find((scan: { estimate_ref?: string | null }) => scan.estimate_ref === estimateDisplayRef(prior))?.detected_items),
-    subtotal: prior.subtotal,
-    marginPct: prior.margin_pct,
-    value: prior.value,
-  }).incGst : null;
+  const priorTotal = prior ? quoteContract(prior, readDetectedItems(scans.find((scan: { estimate_ref?: string | null }) => scan.estimate_ref === estimateDisplayRef(prior))?.detected_items)).incGst : null;
   const heroDelta = priorTotal == null ? null : Math.round((heroTotal - priorTotal) * 100) / 100;
   const company = getActiveCompanyProfile();
   const pageLoading = loading || scansLoading;
@@ -201,12 +191,7 @@ export default function ApprovalsScreen() {
               rows={awaiting.map((row: { id: string; client?: string; value?: number; subtotal?: number | null; margin_pct?: number | null; status?: string; approval_status?: string; reference?: string; ref?: string }) => ({
                 id: row.id,
                 label: labels.byReference[estimateDisplayRef(row)] || estimateDisplayRef(row),
-                detail: `${estimateDisplayRef(row)} · ${formatGstMoney(estimateTotal({
-                  items: readDetectedItems((scans as Array<{ estimate_ref?: string | null; detected_items?: unknown }>).find(scan => scan.estimate_ref === estimateDisplayRef(row))?.detected_items),
-                  subtotal: row.subtotal,
-                  marginPct: row.margin_pct,
-                  value: row.value,
-                }).incGst, "inc")} · ${quoteStatusFromRecord({ approval_status: statusOf(row), status: row.status }).label}`,
+                detail: `${estimateDisplayRef(row)} · ${formatGstMoney(quoteContract(row, readDetectedItems((scans as Array<{ estimate_ref?: string | null; detected_items?: unknown }>).find(scan => scan.estimate_ref === estimateDisplayRef(row))?.detected_items)).incGst, "inc")} · ${quoteStatusFromRecord({ approval_status: statusOf(row), status: row.status }).label}`,
                 href: approvalsHref(scans.find((scan: { estimate_ref?: string | null }) => scan.estimate_ref === estimateDisplayRef(row))?.id, estimateDisplayRef(row)),
                 active: estimateDisplayRef(row) === reference,
               }))}

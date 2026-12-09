@@ -54,12 +54,12 @@ export function readBody(req) {
 }
 
 export function missingColumn(result, column) {
-  const text = `${result.bodyText || ""} ${result.error || ""}`;
-  return (
-    result.status === 400 &&
-    text.includes(column) &&
-    /42703|does not exist/i.test(text)
-  );
+  const text = `${result.bodyText || ""} ${result.error || ""} ${result.data?.code || ""}`;
+  if (result.status !== 400 && result.status !== 404) return false;
+  if (!text.includes(column)) return false;
+  // PostgREST reports an unapplied column as PGRST204 / "schema cache",
+  // not only as Postgres 42703.
+  return /42703|does not exist|PGRST204|schema cache/i.test(text);
 }
 
 export async function adminRequest(path, { method = "GET", body, prefer } = {}) {

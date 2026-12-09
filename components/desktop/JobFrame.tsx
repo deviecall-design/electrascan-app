@@ -5,7 +5,7 @@ import useSupabaseQuery from "../../hooks/useSupabaseQuery";
 import { fetchEstimates, fetchScans } from "../../services/supabaseData";
 import { readDetectedItems } from "../../lib/scanRecord";
 import { resolveJobTarget } from "../../lib/jobLink";
-import { estimateTotal } from "../../lib/estimateTotal";
+import { contractIsFrozen, quoteContract } from "../../lib/estimateTotal";
 import { savedContract } from "../../lib/savedContract";
 import { indexRows, readLocalDocumentLabels } from "../../lib/documentLabel";
 import { saveDocumentLabel } from "../../services/documentLabel";
@@ -46,17 +46,18 @@ export default function JobFrame() {
   const [localTick, setLocalTick] = useState(0);
   const job = useMemo(() => {
     const resolved = resolveJobTarget(jobKey, scans as never[], estimates as never[]);
-    const estimate = resolved.estimate as JobOutletContext["estimate"] & { id?: string; margin_pct?: number | null; approval_status?: string | null; status?: string | null; reference?: string | null; ref?: string | null } | null;
+    const estimate = resolved.estimate as JobOutletContext["estimate"] & { id?: string; margin_pct?: number | null; subtotal?: number | null; value?: number | null; approval_status?: string | null; status?: string | null; reference?: string | null; ref?: string | null } | null;
     const scan = resolved.scans[0] as { id?: string; file_name?: string | null; client?: string | null; detected_items?: unknown } | undefined;
     const labels = indexRows(estimates as Array<Record<string, unknown>>, scans as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const items = resolved.scans.flatMap(row => readDetectedItems((row as { detected_items?: unknown }).detected_items));
     const money = {
       items,
-      subtotal: (estimate as { subtotal?: number | null } | null)?.subtotal,
+      subtotal: estimate?.subtotal,
       marginPct: estimate?.margin_pct,
-      value: (estimate as { value?: number | null } | null)?.value,
+      value: estimate?.value,
+      locked: contractIsFrozen(estimate),
     };
-    const total = estimateTotal(money);
+    const total = quoteContract(estimate, items);
     const locked = savedContract(money);
     const margin = total.marginPct;
     const approval = estimate ? approvalFromRow(estimate) : "";

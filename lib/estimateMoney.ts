@@ -11,8 +11,9 @@
  *              = computeQuoteTotals(subtotal, margin_pct).total
  *
  * Read contract:
- *   estimateTotal prefers priced takeoff lines, then the saved subtotal,
- *   then a stored GST-inclusive value. Margin is the estimate's own margin.
+ *   A draft follows priced takeoff lines, then the saved subtotal.
+ *   A sent or approved quote stays on the saved subtotal and value.
+ *   Margin is the estimate's own margin.
  *
  * Pending pipeline = status in {sent, viewed} (Dashboard KPI label).
  * Win rate = approved / (approved + rejected|lost) over the lookback.
@@ -24,7 +25,7 @@ import {
   DEFAULT_MARGIN_PCT,
   roundCents,
 } from "./quoteTotals";
-import { estimateTotal } from "./estimateTotal";
+import { contractIsFrozen, estimateTotal } from "./estimateTotal";
 import { readDetectedItems } from "./scanRecord";
 
 export const PENDING_STATUSES = ["sent", "viewed"] as const;
@@ -42,6 +43,7 @@ export interface EstimateMoneyRow {
   ref?: string | null;
   reference?: string | null;
   estimate_ref?: string | null;
+  approval_status?: string | null;
 }
 
 export interface ScanQuoteLinkRow {
@@ -50,13 +52,14 @@ export interface ScanQuoteLinkRow {
   detected_items?: unknown;
 }
 
-/** GST-inclusive quoted total. Lines and subtotal beat a stale saved value. */
+/** GST-inclusive quoted total. A sent or approved quote keeps its saved value. */
 export function quotedTotalIncGst(row: EstimateMoneyRow & { items?: Array<{ qty?: number; unitPrice?: number; status?: string }> | null }): number {
   return estimateTotal({
     items: row.items,
     subtotal: row.subtotal,
     marginPct: row.margin_pct,
     value: row.value,
+    locked: contractIsFrozen(row),
   }).incGst;
 }
 

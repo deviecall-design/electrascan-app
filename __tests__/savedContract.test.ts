@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { paymentSchedule } from "../lib/burndown";
-import { estimateTotal } from "../lib/estimateTotal";
+import { estimateTotal, quoteContract } from "../lib/estimateTotal";
 import { roundCents } from "../lib/quoteTotals";
 import { savedContract } from "../lib/savedContract";
 
@@ -46,5 +46,37 @@ describe("EST-2611-0003 saved contract", () => {
     expect(contract.basis).toBe("estimated");
     expect(contract.exGst).toBe(1250);
     expect(contract.incGst).toBe(1375);
+  });
+
+  it("uses the stored GST-inclusive value when it disagrees with the frozen subtotal", () => {
+    const items = [{ qty: 1, unitPrice: 33785, status: "confirmed" }];
+    const saved = savedContract({
+      items,
+      subtotal: 23134,
+      marginPct: 25,
+      value: 30000,
+      locked: true,
+    });
+    const frozen = quoteContract(
+      { approval_status: "approved", status: "approved", subtotal: 23134, margin_pct: 25, value: 30000 },
+      items,
+    );
+    expect(saved.basis).toBe("saved");
+    expect(saved.incGst).toBe(30000);
+    expect(frozen.incGst).toBe(saved.incGst);
+    expect(frozen.contractExGst).toBe(saved.exGst);
+    expect(frozen.basis).toBe("stored");
+  });
+
+  it("freezes a locked quote with no stored value on the saved subtotal", () => {
+    const saved = savedContract({
+      items: [{ qty: 1, unitPrice: 33785, status: "confirmed" }],
+      subtotal: 23134,
+      marginPct: 25,
+      locked: true,
+    });
+    expect(saved.basis).toBe("estimated");
+    expect(saved.incGst).toBe(31809.25);
+    expect(saved.exGst).toBe(28917.5);
   });
 });

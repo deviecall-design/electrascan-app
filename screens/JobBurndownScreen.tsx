@@ -15,7 +15,7 @@ import { buildLedger, categoryOverrun, claimCountsTowardTotal, ledgerRows, PACE_
 const LedgerChart = lazy(() => import("../components/desktop/LedgerChart"));
 import { readDetectedItems } from "../lib/scanRecord";
 import { resolveJobTarget } from "../lib/jobLink";
-import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
+import { contractIsFrozen, formatGstMoney, quoteContract } from "../lib/estimateTotal";
 import { savedContract } from "../lib/savedContract";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { approvalFromRow } from "../lib/approvalStatus";
@@ -79,14 +79,14 @@ export default function JobBurndownScreen() {
     const labour = takeoffLabourBudget(items, assemblies, labourRate, labourCard);
     const hours = labour.hours;
     const labourDollars = labour.dollars;
-    const money = {
+    const total = quoteContract(estimate, items);
+    const locked = savedContract({
       items,
       subtotal: estimate?.subtotal,
       marginPct: estimate?.margin_pct,
       value: estimate?.value,
-    };
-    const total = estimateTotal(money);
-    const locked = savedContract(money);
+      locked: contractIsFrozen(estimate),
+    });
     const approved = estimate ? ["approved", "materials_sent"].includes(approvalFromRow(estimate)) : false;
     const labels = indexRows(estimateRows as Array<Record<string, unknown>>, scanRows as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const reference = estimate?.reference || estimate?.ref || resolved.scans[0]?.estimate_ref || "";

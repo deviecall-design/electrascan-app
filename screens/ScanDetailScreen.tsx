@@ -17,6 +17,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import useSupabaseQuery from "../hooks/useSupabaseQuery";
 import { fetchEstimates, fetchScanById, fetchScans, insertScan, updateScan, ScanRow } from "../services/supabaseData";
 import { buildScanWrite, readDetectedItems, recallScanFile, rememberScanFile, type StoredDetectedItem } from "../lib/scanRecord";
+import { loadPlanFile, storePlanFile } from "../services/planFile";
 import { publicScanFailure } from "../lib/scanFailure";
 import ScanFailure from "../components/ScanFailure";
 import { billableItems, canSendQuote, formatVerified, verifiedPercent } from "../lib/takeoff";
@@ -91,7 +92,7 @@ import { downloadEstimatePDF } from "../utils/estimatePdf";
 import SourcePlanPreview from "../components/SourcePlanPreview";
 import { ariesMarginSuggestion } from "../lib/ariesSuggestion";
 import { lineTotal as qtyRateTotal } from "../lib/quoteTotals";
-import { estimateTotal } from "../lib/estimateTotal";
+import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
 import { bindOpenedEstimate } from "../lib/quotePanel";
 import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import { clampMargin, loadDefaultMargin } from "../lib/margin";
@@ -191,6 +192,7 @@ export default function ScanDetailScreen() {
   const [detectedItems, setDetectedItems] = useState<DetectedItem[]>([]);
   const [uploadedName, setUploadedName] = useState<string>("");
   const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [planFileState, setPlanFileState] = useState<"idle" | "loading" | "missing" | "ready">("idle");
   const [persistError, setPersistError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -231,8 +233,20 @@ export default function ScanDetailScreen() {
       if (cached) {
         setSourceFile(cached);
         setUploadedName(cached.name);
+        setPlanFileState("ready");
       } else if (row.file_name) {
         setUploadedName(row.file_name);
+        setPlanFileState("loading");
+        void loadPlanFile(id, row.file_name).then(file => {
+          if (cancelled) return;
+          if (!file) {
+            setPlanFileState("missing");
+            return;
+          }
+          setSourceFile(file);
+          setUploadedName(file.name);
+          setPlanFileState("ready");
+        });
       }
       if (row.estimate_ref) setSavedRef(row.estimate_ref);
       const stageMap: Record<string, number> = {
@@ -312,7 +326,10 @@ export default function ScanDetailScreen() {
         return;
       }
       setPersistError(null);
-      if (sourceFile) rememberScanFile(data.id, sourceFile);
+      if (sourceFile) {
+        rememberScanFile(data.id, sourceFile);
+        void storePlanFile(data.id, sourceFile);
+      }
       skipStageRestore.current = true;
       navigate(`/detection/${data.id}`, { replace: true });
       return;
@@ -430,6 +447,7 @@ export default function ScanDetailScreen() {
               return;
             }
             rememberScanFile(data.id, file);
+            void storePlanFile(data.id, file);
             skipStageRestore.current = true;
             navigate(`/detection/${data.id}`, { replace: true });
           }}
@@ -442,6 +460,16 @@ export default function ScanDetailScreen() {
           items={detectedItems}
           file={sourceFile}
           fileName={fileName}
+          planState={planFileState}
+          onPlanFile={file => {
+            setSourceFile(file);
+            setUploadedName(file.name);
+            setPlanFileState("ready");
+            if (id && id !== "new") {
+              rememberScanFile(id, file);
+              void storePlanFile(id, file);
+            }
+          }}
           marginPct={loadDefaultMargin()}
           minVerifiedPct={minVerifiedPct}
           onChange={next => {
@@ -1344,6 +1372,8 @@ function StepReview({
   items: propItems,
   file,
   fileName,
+  planState,
+  onPlanFile,
   marginPct,
   minVerifiedPct,
   onChange,
@@ -1353,6 +1383,8 @@ function StepReview({
   items?: DetectedItem[];
   file: File | null;
   fileName?: string;
+  planState?: "idle" | "loading" | "missing" | "ready";
+  onPlanFile?: (file: File) => void;
   marginPct: number;
   minVerifiedPct: number | null;
   onChange: (items: StoredDetectedItem[]) => void;
@@ -1362,6 +1394,8 @@ function StepReview({
       items={propItems ?? []}
       file={file}
       fileName={fileName}
+      planState={planState}
+      onPlanFile={onPlanFile}
       marginPct={marginPct}
       minVerifiedPct={minVerifiedPct}
       onChange={onChange}
@@ -1479,10 +1513,17 @@ function StepQuote({
     return sumLabourByRole(rows);
   }, [source, labourCard]);
   const subtotal = useMemo(() => estimateSubtotal(pricedLines), [pricedLines]);
-  const quoted = estimateTotal({
-    items: pricedLines.map(line => ({ qty: line.qty, unitPrice: line.unitPrice })),
-    marginPct,
-  });
+  const quoted = bound?.locked
+    ? estimateTotal({
+        subtotal: bound.subtotal,
+        marginPct: bound.marginPct,
+        value: bound.value,
+        locked: true,
+      })
+    : estimateTotal({
+        items: pricedLines.map(line => ({ qty: line.qty, unitPrice: line.unitPrice })),
+        marginPct,
+      });
   const totals = {
     subtotal: quoted.sellExGst,
     marginAmount: quoted.marginExGst,
@@ -1630,7 +1671,7 @@ function StepQuote({
   }
 
   const estimateId = estimateRef || "EST-DRAFT";
-  const marginLocked = Boolean(saveMessage);
+  const marginLocked = Boolean(saveMessage) || Boolean(bound?.locked);
   const labourAmount = source.filter(item => !isUnpriced(item)).reduce((sum, item) => sum + item.qty * (item.labourUnit ?? 0), 0);
   const labourShare = Math.min(subtotal, labourAmount);
   const materialShare = Math.max(0, subtotal - labourShare);
@@ -1690,6 +1731,12 @@ function StepQuote({
       : null;
 
   return (
+    <>
+    {bound?.locked && (
+      <p role="status" style={{ margin: "0 0 12px", fontSize: 14 }}>
+        This contract is fixed at {formatGstMoney(quoted.incGst, "inc")}. Takeoff changes after it was sent or approved do not move it.
+      </p>
+    )}
     <EstimateBoard
       companyName={company.name}
       licence={company.licence}
@@ -1759,6 +1806,7 @@ function StepQuote({
         </div>
       )}
     />
+    </>
   );
 }
 
