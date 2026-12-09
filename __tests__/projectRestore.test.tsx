@@ -68,9 +68,11 @@ describe("restored project surfaces", () => {
     await user.upload(input, new File(["%PDF"], "revised.pdf", { type: "application/pdf" }));
     expect(await screen.findByText("Added")).toBeInTheDocument();
     expect(screen.getByText("Removed")).toBeInTheDocument();
-    expect(screen.getByText(/Double gpo/i)).toBeInTheDocument();
-    expect(screen.getByText("Recessed downlight")).toBeInTheDocument();
-    expect(screen.getByText(/Variation 2/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Double gpo/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Recessed downlight").length).toBeGreaterThan(0);
+    expect(screen.getByText("Original plan")).toBeInTheDocument();
+    expect(screen.getByText("Variation 1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You need to price this variation." })).toBeInTheDocument();
     expect(screen.getAllByText(/materials/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/labour/).length).toBeGreaterThan(0);
   });
