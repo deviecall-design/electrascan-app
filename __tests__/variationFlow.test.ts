@@ -290,7 +290,7 @@ describe("variation contract figures", () => {
     expect(figure.original?.basis).toBe("saved");
     expect(figure.next?.incGst).toBe(35000);
     expect(figure.variationIncGst).toBe(3190.75);
-    expect(figure.caption).toBe("Saved contract, inc GST.");
+    expect(figure.caption).toBe("Saved contract, ex GST.");
   });
 
   it("estimates from the takeoff when no quote is saved", () => {

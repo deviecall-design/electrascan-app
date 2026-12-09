@@ -29,15 +29,15 @@ describe("estimate variance", () => {
     expect(gpo?.prevQty).toBe(4);
     expect(gpo?.newQty).toBe(8);
     expect(gpo?.delta).toBeGreaterThan(0);
-    expect(variance.originalIncGst).toBe(1710.5);
-    expect(variance.nextIncGst).toBe(1870);
-    expect(variance.differenceIncGst).toBe(159.5);
-    expect(variance.caption).toBe("Saved contract, inc GST.");
+    expect(variance.originalExGst).toBe(1555);
+    expect(variance.nextExGst).toBe(1700);
+    expect(variance.differenceExGst).toBe(145);
+    expect(variance.caption).toBe("Saved contract, ex GST.");
     const costExGst = roundCents(variance.changes.reduce((sum, line) => sum + line.delta, 0));
     expect(costExGst).toBe(116);
-    expect(roundCents(costExGst * 1.25 * 1.1)).toBe(159.5);
-    expect(LINE_COST_NOTE).toBe("Line changes are ex GST at cost; the difference includes margin and GST.");
-    expect(QUOTE_SUBTOTAL_NOTE).toMatch(/before margin and GST/);
+    expect(roundCents(costExGst * 1.25)).toBe(145);
+    expect(LINE_COST_NOTE).toBe("Line changes are at cost; the difference includes margin. All figures ex GST.");
+    expect(QUOTE_SUBTOTAL_NOTE).toMatch(/still ex GST/);
   });
 
   it("reads the original reference stored on the new estimate", () => {

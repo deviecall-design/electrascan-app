@@ -1,16 +1,6 @@
 import React from "react";
 import { C, FONT } from "./desktop/tokens";
-import { formatGstMoney } from "../lib/estimateTotal";
-import { LINE_COST_NOTE, type EstimateVariance } from "../lib/estimateVariance";
-
-function signedInc(amount: number) {
-  if (amount === 0) return formatGstMoney(0, "inc");
-  return `${amount < 0 ? "−" : "+"}${formatGstMoney(Math.abs(amount), "inc")}`;
-}
-
-function signedEx(amount: number) {
-  return `${amount < 0 ? "−" : "+"}${formatGstMoney(Math.abs(amount), "ex")}`;
-}
+import { formatExGst, formatSignedExGst, LINE_COST_NOTE, type EstimateVariance } from "../lib/estimateVariance";
 
 const CHANGE_LABEL = {
   added: "Added",
@@ -41,15 +31,15 @@ export default function EstimateVariancePanel({
       <dl className="variation-money">
         <div>
           <dt>Original contract</dt>
-          <dd>{variance.originalIncGst == null ? "Not priced yet" : formatGstMoney(variance.originalIncGst, "inc")}</dd>
+          <dd>{variance.originalExGst == null ? "Not priced yet" : formatExGst(variance.originalExGst)}</dd>
         </div>
         <div>
           <dt>Difference</dt>
-          <dd>{variance.differenceIncGst == null ? "Not priced yet" : signedInc(variance.differenceIncGst)}</dd>
+          <dd>{variance.differenceExGst == null ? "Not priced yet" : formatSignedExGst(variance.differenceExGst)}</dd>
         </div>
         <div>
           <dt>New contract</dt>
-          <dd>{variance.nextIncGst == null ? "Not priced yet" : formatGstMoney(variance.nextIncGst, "inc")}</dd>
+          <dd>{variance.nextExGst == null ? "Not priced yet" : formatExGst(variance.nextExGst)}</dd>
         </div>
       </dl>
       <p style={{ color: "#334155", fontSize: 13, marginTop: 0 }}>
@@ -76,7 +66,7 @@ export default function EstimateVariancePanel({
                   <td data-label="Component" style={{ padding: 10, borderTop: `1px solid ${C.border}` }}>{line.description}</td>
                   <td data-label="Was" style={{ padding: 10, borderTop: `1px solid ${C.border}` }}>{line.prevQty || "—"}</td>
                   <td data-label="Now" style={{ padding: 10, borderTop: `1px solid ${C.border}` }}>{line.newQty || "—"}</td>
-                  <td data-label="Cost impact, ex GST" style={{ padding: 10, borderTop: `1px solid ${C.border}`, fontWeight: 700 }}>{signedEx(line.delta)}</td>
+                  <td data-label="Cost impact, ex GST" style={{ padding: 10, borderTop: `1px solid ${C.border}`, fontWeight: 700 }}>{formatSignedExGst(line.delta)}</td>
                 </tr>
               ))}
             </tbody>

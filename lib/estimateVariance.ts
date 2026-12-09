@@ -3,6 +3,7 @@
  * Line diffs reuse the takeoff comparison. Contract dollars reuse savedContract.
  */
 
+import { formatGstMoney } from "./estimateTotal";
 import { linesOf, diffTakeoffLines, type TakeoffLine, type VariationLine } from "./variationDiff";
 import {
   contractItemsFromTakeoff,
@@ -12,11 +13,21 @@ import {
 
 export const REVISION_META = "revision_of";
 
-/** Shown under the line list so ex-GST cost is not read as the contract difference. */
-export const LINE_COST_NOTE = "Line changes are ex GST at cost; the difference includes margin and GST.";
+/** Shown under the line list. Margin is the only gap between line cost and the contract difference. */
+export const LINE_COST_NOTE = "Line changes are at cost; the difference includes margin. All figures ex GST.";
 
-/** Shown on the quote, where Subtotal is the takeoff and New contract is inc GST. */
-export const QUOTE_SUBTOTAL_NOTE = "The subtotal on this quote is the takeoff ex GST, before margin and GST. The new contract includes margin and GST.";
+/** Shown on the quote. GST stays on the estimate total block beneath this panel. */
+export const QUOTE_SUBTOTAL_NOTE = "The subtotal on this quote is the takeoff at cost, ex GST. The new contract includes margin, still ex GST. GST is added only on the total below.";
+
+/** One label for every variation contract figure. The saved contract’s ex-GST amount is value / 1.1. */
+export function formatExGst(amount: number): string {
+  return formatGstMoney(Math.abs(amount), "ex");
+}
+
+export function formatSignedExGst(amount: number): string {
+  if (amount === 0) return formatExGst(0);
+  return `${amount < 0 ? "−" : "+"}${formatExGst(amount)}`;
+}
 
 export function revisionLine(reference: string) {
   return {
@@ -46,9 +57,9 @@ export interface EstimateVariance {
   added: number;
   removed: number;
   changed: number;
-  originalIncGst: number | null;
-  nextIncGst: number | null;
-  differenceIncGst: number | null;
+  originalExGst: number | null;
+  nextExGst: number | null;
+  differenceExGst: number | null;
   caption: string;
 }
 
@@ -72,9 +83,9 @@ export function estimateVariance(input: {
     added: changes.filter(line => line.change === "added").length,
     removed: changes.filter(line => line.change === "removed").length,
     changed: changes.filter(line => line.change === "increased" || line.change === "decreased").length,
-    originalIncGst: money.original?.incGst ?? null,
-    nextIncGst: money.next?.incGst ?? null,
-    differenceIncGst: money.variationIncGst,
+    originalExGst: money.original?.exGst ?? null,
+    nextExGst: money.next?.exGst ?? null,
+    differenceExGst: money.variationExGst,
     caption: money.caption,
   };
 }

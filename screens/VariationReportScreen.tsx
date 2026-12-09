@@ -14,7 +14,7 @@ import { formatGstMoney } from "../lib/estimateTotal";
 import { draftInvoice, toMyobCsv, toXeroCsv } from "../lib/invoiceExport";
 import { approvalsHref } from "../lib/approvalsLink";
 import { persistQuoteFromScan } from "../services/persistQuote";
-import { revisionLine, estimateVariance } from "../lib/estimateVariance";
+import { formatExGst, formatSignedExGst, revisionLine, estimateVariance } from "../lib/estimateVariance";
 import EstimateVariancePanel from "../components/EstimateVariance";
 import {
   VARIATION_STEPS,
@@ -48,10 +48,6 @@ interface ChainScan {
   detected_items?: unknown;
 }
 
-function signedInc(amount: number) {
-  if (amount === 0) return formatGstMoney(0, "inc");
-  return `${amount < 0 ? "−" : "+"}${formatGstMoney(Math.abs(amount), "inc")}`;
-}
 
 export default function VariationReportScreen() {
   const navigate = useNavigate();
@@ -293,8 +289,8 @@ export default function VariationReportScreen() {
                       Step {stepNumber} of 6 · {job.flow.stepLabel}
                     </span>
                     <span style={{ color: C.text, fontSize: 14 }}>{job.flow.headline}</span>
-                    {job.money.variationIncGst != null && (
-                      <span style={{ fontFamily: FONT.mono, fontWeight: 700 }}>{signedInc(job.money.variationIncGst)}</span>
+                    {job.money.variationExGst != null && (
+                      <span style={{ fontFamily: FONT.mono, fontWeight: 700 }}>{formatSignedExGst(job.money.variationExGst)}</span>
                     )}
                   </button>
                 </li>
@@ -450,21 +446,21 @@ function Step({ index, label, state }: { index: number; label: string; state: Va
 }
 
 function ContractFigures({ job }: { job: VariationJob }) {
-  const { original, variationIncGst, next, caption } = job.money;
+  const { original, variationExGst, next, caption } = job.money;
   return (
     <div>
       <dl className="variation-money">
         <div>
           <dt>Original contract</dt>
-          <dd>{original ? formatGstMoney(original.incGst, "inc") : "Not priced yet"}</dd>
+          <dd>{original ? formatExGst(original.exGst) : "Not priced yet"}</dd>
         </div>
         <div>
           <dt>This variation</dt>
-          <dd>{variationIncGst == null ? "Not priced yet" : signedInc(variationIncGst)}</dd>
+          <dd>{variationExGst == null ? "Not priced yet" : formatSignedExGst(variationExGst)}</dd>
         </div>
         <div>
-          <dt>New total</dt>
-          <dd>{next ? formatGstMoney(next.incGst, "inc") : "Not priced yet"}</dd>
+          <dt>New contract</dt>
+          <dd>{next ? formatExGst(next.exGst) : "Not priced yet"}</dd>
         </div>
       </dl>
       <p style={{ color: "#334155", fontSize: 13, marginTop: 0 }}>{caption}</p>

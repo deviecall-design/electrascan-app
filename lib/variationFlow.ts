@@ -394,11 +394,11 @@ export function variationMoney(input: {
 
   let caption = "No contract figure is available yet.";
   if (original?.basis === "saved" && next?.basis === "saved") {
-    caption = "Saved contract, inc GST.";
+    caption = "Saved contract, ex GST.";
   } else if (original?.basis === "saved" && next?.basis === "estimated") {
-    caption = "The original is the saved contract. The new total is estimated from the revised takeoff until you save the quote.";
+    caption = "The original is the saved contract, ex GST. The new contract is estimated from the revised takeoff until you save the quote.";
   } else if (original && next && (original.basis === "estimated" || next.basis === "estimated")) {
-    caption = "Estimated from the takeoff, with margin and GST. This is not a saved contract.";
+    caption = "Estimated from the takeoff, with margin, ex GST. This is not a saved contract.";
   } else if (original?.basis === "saved") {
     caption = "Saved contract for the original quote. The variation is not priced yet.";
   } else if (original) {
