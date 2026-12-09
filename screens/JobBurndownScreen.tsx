@@ -519,7 +519,7 @@ export default function JobBurndownScreen() {
       {actionNote && <p role="status" style={{ color: C.ink, background: C.bg, borderRadius: 12, padding: "12px 14px" }}>{actionNote}</p>}
       <ListQueryNotice listKey="costs" status={noticeForLedger(listState.costs, ledgerCostLines)} noun="job costs" emptyText="No job costs recorded yet." showEmpty={tab === "overview" || tab === "burndown" || tab === "hours" || tab === "overruns"} onRetry={() => setListAttempt(n => n + 1)} />
       <ListQueryNotice listKey="actuals" status={noticeForLedger(listState.actuals, ledgerCostLines)} noun="dated costs" emptyText="No dated costs recorded yet." showEmpty={tab === "overview" || tab === "burndown" || tab === "hours"} onRetry={() => setListAttempt(n => n + 1)} />
-      <ListQueryNotice listKey="invoices" status={listState.invoices} noun="draft invoices" emptyText="No draft invoices yet." showEmpty={tab === "overview" || tab === "milestones"} onRetry={() => setListAttempt(n => n + 1)} />
+      <ListQueryNotice listKey="invoices" status={listState.invoices} noun="draft invoices" emptyText="No draft invoices yet." showEmpty={tab === "overview"} onRetry={() => setListAttempt(n => n + 1)} />
       <ListQueryNotice listKey="claims" status={listState.claims} noun="milestone claims" emptyText="No milestone claims yet." showEmpty={tab === "overview" || tab === "milestones"} onRetry={() => setListAttempt(n => n + 1)} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0" }}>
           <button type="button" aria-pressed={gstMode === "inc"} onClick={toggleGst} style={burndownTab}>

@@ -206,6 +206,7 @@ describe("project report actions", () => {
     await user.click(screen.getByRole("button", { name: "Milestones" }));
     expect(screen.getByRole("heading", { name: "Milestones" })).toBeInTheDocument();
     expect(screen.getByText(/Milestones are open/)).toBeInTheDocument();
+    expect(screen.queryByText("No draft invoices yet.")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Payment schedule", selected: true })).toBeInTheDocument();
     expect(screen.getByText("Deposit on signing")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Claim status" }));
