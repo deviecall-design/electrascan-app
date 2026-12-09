@@ -76,9 +76,9 @@ describe("variation primary action", () => {
     const state = flow({ versionCount: 2, hasLineChanges: true });
     expect(state.phase).toBe("needs_pricing");
     expect(state.chip).toBe("Draft");
-    expect(state.headline).toBe("You need to price this variation.");
-    expect(state.primary).toEqual({ id: "open_takeoff", label: "Price this variation" });
-    expect(state.secondary.map(action => action.id)).toEqual(["upload_revised_plan", "export_pdf", "export_csv"]);
+    expect(state.headline).toBe("You need to create a new estimate for this variation.");
+    expect(state.primary).toEqual({ id: "create_new_estimate", label: "Create new estimate" });
+    expect(state.secondary.map(action => action.id)).toEqual(["upload_revised_plan", "export_pdf", "export_csv", "open_takeoff"]);
   });
 
   it("asks for another drawing when the revision matches the last takeoff", () => {
@@ -126,21 +126,38 @@ describe("variation primary action", () => {
     expect(state.secondary.map(action => action.id)).toEqual(["export_pdf", "export_csv", "open_takeoff"]);
   });
 
-  it("treats a rejected quote as a re-estimate request", () => {
+  it("treats a returned quote as a new estimate against the original", () => {
     const state = flow({
       versionCount: 2,
       hasLineChanges: true,
       quotes: [
         baseQuote,
-        { reference: "EST-2612-0002", status: "rejected", value: 12000 },
+        { reference: "EST-2612-0002", status: "draft", approval_status: "returned", value: 12000 },
       ],
     });
-    expect(state.phase).toBe("reestimate");
-    expect(state.currentIndex).toBe(3);
-    expect(state.stepLabel).toBe("Re-estimate request");
-    expect(state.headline).toBe("You need to re-estimate.");
+    expect(state.phase).toBe("returned");
+    expect(state.currentIndex).toBe(4);
+    expect(state.stepLabel).toBe("New estimate");
+    expect(state.headline).toBe("Returned: create a new estimate against EST-2612-0002.");
     expect(state.waitingOn).toBe("you");
-    expect(state.primary).toEqual({ id: "open_takeoff", label: "Re-estimate" });
+    expect(state.primary).toEqual({ id: "create_new_estimate", label: "Create new estimate" });
+    expect(state.detail).toMatch(/Vesh staff/);
+    expect(state.detail.toLowerCase()).toMatch(/only for vesh/);
+    expect([...state.secondary, state.primary].map(action => action?.id)).not.toContain("draft_invoice");
+  });
+
+  it("treats a rejected status the same as returned, not as ready for approval", () => {
+    const state = flow({
+      versionCount: 2,
+      hasLineChanges: true,
+      quotes: [
+        baseQuote,
+        { reference: "EST-2612-0008", status: "rejected", value: 12000 },
+      ],
+    });
+    expect(state.phase).toBe("returned");
+    expect(state.primary?.id).toBe("create_new_estimate");
+    expect(state.approvalsLabel).toBe("Returned");
   });
 
   it("moves to New estimate when a later draft follows a quote the builder already saw", () => {
@@ -173,8 +190,8 @@ describe("variation primary action", () => {
     expect(state.allComplete).toBe(true);
     expect(state.currentIndex).toBe(6);
     expect(state.stepLabel).toBe("Final approval");
-    expect(state.headline).toBe("You need to draft the variation invoice.");
-    expect(state.primary).toEqual({ id: "draft_invoice", label: "Draft variation invoice" });
+    expect(state.headline).toBe("You need to draft the client variation invoice.");
+    expect(state.primary).toEqual({ id: "draft_invoice", label: "Draft client variation invoice" });
     expect(state.secondary.map(action => action.id)).toContain("open_approvals");
     expect(variationStepStates(state).every(step => step === "done")).toBe(true);
   });
@@ -211,7 +228,7 @@ describe("variation primary action", () => {
       },
     ], [{ reference: "EST-2612-0001", status: "sent", approval_status: "sent_for_signature", value: 11000 }]);
     expect(jobs[0].flow.phase).toBe("needs_pricing");
-    expect(jobs[0].flow.primary?.id).toBe("open_takeoff");
+    expect(jobs[0].flow.primary?.id).toBe("create_new_estimate");
     expect(jobs[0].revisedEstimate).toBeNull();
   });
 

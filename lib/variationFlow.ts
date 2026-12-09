@@ -40,7 +40,7 @@ export type VariationPhase =
   | "needs_pricing"
   | "ready_to_submit"
   | "waiting_on_builder"
-  | "reestimate"
+  | "returned"
   | "new_estimate"
   | "approved"
   | "materials_sent"
@@ -51,6 +51,7 @@ export type VariationActionId =
   | "open_takeoff"
   | "submit_for_approval"
   | "open_approvals"
+  | "create_new_estimate"
   | "draft_invoice"
   | "export_pdf"
   | "export_csv";
@@ -119,7 +120,8 @@ const OPEN_TAKEOFF: VariationAction = { id: "open_takeoff", label: "Open takeoff
 const OPEN_APPROVALS: VariationAction = { id: "open_approvals", label: "Open in Approvals" };
 const UPLOAD: VariationAction = { id: "upload_revised_plan", label: "Upload revised plan" };
 const SUBMIT: VariationAction = { id: "submit_for_approval", label: "Submit for approval" };
-const INVOICE: VariationAction = { id: "draft_invoice", label: "Draft variation invoice" };
+const INVOICE: VariationAction = { id: "draft_invoice", label: "Draft client variation invoice" };
+const CREATE_ESTIMATE: VariationAction = { id: "create_new_estimate", label: "Create new estimate" };
 
 function refOf(row: VariationEstimateSignal | null | undefined): string {
   return (row?.reference || row?.ref || "").trim();
@@ -129,11 +131,6 @@ function sameQuote(a: VariationEstimateSignal | null, b: VariationEstimateSignal
   const left = refOf(a);
   const right = refOf(b);
   return Boolean(left) && left === right;
-}
-
-function rejected(row: VariationEstimateSignal | null): boolean {
-  const status = (row?.status || "").trim().toLowerCase();
-  return status === "rejected" || status === "lost";
 }
 
 function approvalOf(row: VariationEstimateSignal | null): ApprovalStatus | null {
@@ -154,10 +151,10 @@ function dedupedQuotes(quotes: VariationEstimateSignal[] | undefined): Variation
   return rows;
 }
 
-/** A quote the builder has already answered, or is still holding. Not the original approved contract. */
+/** A quote Vesh has already sent, or that came back. Not the original approved contract. */
 function priorVariationRound(quote: VariationEstimateSignal): boolean {
-  if (rejected(quote)) return true;
-  return approvalOf(quote) === "sent_for_signature";
+  const approval = approvalOf(quote);
+  return approval === "returned" || approval === "sent_for_signature";
 }
 
 function stepOf(currentIndex: number, allComplete: boolean): VariationStepLabel {
@@ -218,26 +215,26 @@ export function variationFlow(input: VariationFlowInput): VariationFlow {
     currentIndex = 6;
     allComplete = true;
     chip = "Approved";
-    headline = "You need to draft the variation invoice.";
-    detail = "The builder has approved this variation.";
+    headline = "You need to draft the client variation invoice.";
+    detail = "Approved inside Vesh. This invoice is the client claim for the variation, not a TLE supplier invoice. The builder does not see this screen.";
     waitingOn = "you";
     primary = INVOICE;
     secondary = [OPEN_APPROVALS, ...EXPORTS];
-  } else if (revised && rejected(revised) && revisedApproval !== "approved" && revisedApproval !== "materials_sent") {
-    phase = "reestimate";
-    currentIndex = 3;
-    chip = "Re-estimate";
-    headline = "You need to re-estimate.";
-    detail = "The builder sent this back.";
+  } else if (revised && revisedApproval === "returned") {
+    phase = "returned";
+    currentIndex = 4;
+    chip = "Returned";
+    headline = `Returned: create a new estimate against ${refOf(revised) || "the original"}.`;
+    detail = "A return means Vesh presents a new estimate against the original. This screen is only for Vesh staff.";
     waitingOn = "you";
-    primary = { id: "open_takeoff", label: "Re-estimate" };
+    primary = CREATE_ESTIMATE;
     secondary = [OPEN_APPROVALS, ...EXPORTS];
   } else if (revised && earlierRound && revisedApproval === "ready_for_approval") {
     phase = "new_estimate";
     currentIndex = 4;
     chip = "New estimate";
     headline = "You need to submit the new estimate.";
-    detail = "Approvals still calls this quote ready for approval.";
+    detail = "The new estimate is in. Submit it for internal approval. The builder does not see this screen.";
     waitingOn = "you";
     primary = SUBMIT;
     secondary = [...EXPORTS];
@@ -246,7 +243,7 @@ export function variationFlow(input: VariationFlowInput): VariationFlow {
     currentIndex = 2;
     chip = "Waiting on builder";
     headline = "Waiting on the builder.";
-    detail = "Approvals calls this “Sent for signature”.";
+    detail = "Internal status for Vesh staff. The builder does not see this screen. Approvals calls this “Sent for signature”.";
     waitingOn = "builder";
     primary = OPEN_APPROVALS;
     secondary = [...EXPORTS];
@@ -264,14 +261,14 @@ export function variationFlow(input: VariationFlowInput): VariationFlow {
     currentIndex = 0;
     chip = "Draft";
     headline = input.hasLineChanges
-      ? "You need to price this variation."
+      ? "You need to create a new estimate for this variation."
       : "You need to upload a drawing that changed.";
     detail = input.hasLineChanges
-      ? "Save a quote before this goes to the builder."
+      ? "Internal only. The new estimate is priced from this takeoff and kept against the original."
       : "This drawing matches the previous takeoff.";
     waitingOn = "you";
     primary = input.hasLineChanges
-      ? { id: "open_takeoff", label: "Price this variation" }
+      ? CREATE_ESTIMATE
       : UPLOAD;
     secondary = input.hasLineChanges ? [UPLOAD, ...EXPORTS] : [];
   } else {
@@ -294,6 +291,11 @@ export function variationFlow(input: VariationFlowInput): VariationFlow {
   }
 
   secondary = withoutPrimary(secondary, primary);
+
+  if (phase !== "approved" && phase !== "materials_sent") {
+    secondary = secondary.filter(action => action.id !== "draft_invoice");
+    if (primary?.id === "draft_invoice") primary = null;
+  }
 
   if (input.reportStatus === "superseded") {
     phase = "superseded";

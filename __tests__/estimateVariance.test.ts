@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { estimateVariance, revisionLine, revisionReference } from "../lib/estimateVariance";
+import { variationFlow } from "../lib/variationFlow";
+
+describe("estimate variance", () => {
+  const originalLines = [
+    { description: "Double GPO", qty: 4, unitPrice: 110, materialUnit: 85, labourUnit: 25 },
+    { description: "Recessed downlight", qty: 12, unitPrice: 67, materialUnit: 42, labourUnit: 25 },
+  ];
+  const nextLines = [
+    { description: "Double GPO", qty: 8, unitPrice: 110, materialUnit: 85, labourUnit: 25 },
+    { description: "Smoke alarm", qty: 6, unitPrice: 80, materialUnit: 55, labourUnit: 25 },
+  ];
+
+  it("lists added, removed and changed quantities and keeps the saved contract", () => {
+    const variance = estimateVariance({
+      originalRef: "EST-2612-0101",
+      originalLines,
+      nextLines,
+      originalEstimate: { value: 1710.5, subtotal: 1244, margin_pct: 25, approval_status: "approved", status: "approved" },
+      nextEstimate: { value: 1870, subtotal: 1360, margin_pct: 25, approval_status: "ready_for_approval", status: "draft" },
+    });
+    expect(variance.originalRef).toBe("EST-2612-0101");
+    expect(variance.added).toBe(1);
+    expect(variance.removed).toBe(1);
+    expect(variance.changed).toBe(1);
+    const gpo = variance.changes.find(line => line.description === "Double GPO");
+    expect(gpo?.prevQty).toBe(4);
+    expect(gpo?.newQty).toBe(8);
+    expect(gpo?.delta).toBeGreaterThan(0);
+    expect(variance.originalIncGst).toBe(1710.5);
+    expect(variance.nextIncGst).toBe(1870);
+    expect(variance.differenceIncGst).toBe(159.5);
+    expect(variance.caption).toBe("Saved contract, inc GST.");
+  });
+
+  it("reads the original reference stored on the new estimate", () => {
+    const items = [revisionLine("EST-2612-0101"), { description: "Double GPO", qty: 8, unitPrice: 110 }];
+    expect(revisionReference(items)).toBe("EST-2612-0101");
+  });
+});
+
+describe("invoice hidden before approval", () => {
+  it("does not offer a client invoice on a return, a draft, or while waiting", () => {
+    const states = [
+      variationFlow({ versionCount: 2, hasLineChanges: true, quotes: [{ reference: "EST-2612-0002", approval_status: "returned", status: "draft" }] }),
+      variationFlow({ versionCount: 2, hasLineChanges: true, quotes: [{ reference: "EST-2612-0002", approval_status: "ready_for_approval", status: "draft" }] }),
+      variationFlow({ versionCount: 2, hasLineChanges: true, quotes: [{ reference: "EST-2612-0002", approval_status: "sent_for_signature", status: "sent" }] }),
+      variationFlow({ versionCount: 2, hasLineChanges: true }),
+    ];
+    for (const state of states) {
+      const ids = [state.primary?.id, ...state.secondary.map(action => action.id)];
+      expect(ids).not.toContain("draft_invoice");
+    }
+  });
+});

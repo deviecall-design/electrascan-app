@@ -13,6 +13,9 @@ import { linesFromDetected, variationProjectKey, type VariationLine } from "../l
 import { formatGstMoney } from "../lib/estimateTotal";
 import { draftInvoice, toMyobCsv, toXeroCsv } from "../lib/invoiceExport";
 import { approvalsHref } from "../lib/approvalsLink";
+import { persistQuoteFromScan } from "../services/persistQuote";
+import { revisionLine, estimateVariance } from "../lib/estimateVariance";
+import EstimateVariancePanel from "../components/EstimateVariance";
 import {
   VARIATION_STEPS,
   buildVariationJobs,
@@ -36,6 +39,7 @@ const CHIP: Record<string, { fg: string; bg: string }> = {
   "Waiting on builder": { fg: "#9a3412", bg: "#fffbeb" },
   "Re-estimate": { fg: "#9f1239", bg: "#fff1f2" },
   "New estimate": { fg: "#1e3a8a", bg: "#eef4ff" },
+  Returned: { fg: "#9f1239", bg: "#fff1f2" },
   Approved: { fg: "#065f46", bg: "#ecfdf5" },
   "Materials sent": { fg: "#065f46", bg: "#ecfdf5" },
   Superseded: { fg: "#1e293b", bg: "#f1f5f9" },
@@ -138,6 +142,43 @@ export default function VariationReportScreen() {
     }
   }
 
+  async function createNewEstimate(job: VariationJob) {
+    const latestVersion = job.versions[job.versions.length - 1];
+    const originalRef = job.baseEstimate?.reference || job.baseEstimate?.ref || null;
+    const lines = latestVersion?.lines ?? [];
+    const subtotal = lines.reduce((sum, line) => sum + line.qty * ((line.materialUnit ?? line.unitPrice) + (line.labourUnit ?? 0)), 0);
+    const margin = Number(job.baseEstimate?.margin_pct ?? job.revisedEstimate?.margin_pct ?? 15);
+    setBusy(true);
+    setUploadError(null);
+    const result = await persistQuoteFromScan({
+      client: latestVersion?.scan.client || job.title,
+      projectName: job.title,
+      drawingFile: latestVersion?.scan.file_name || null,
+      subtotal,
+      marginPct: Number.isFinite(margin) ? margin : 15,
+      lineItems: [
+        ...lines.map(line => ({
+          description: line.description,
+          qty: line.qty,
+          unitPrice: (line.materialUnit ?? line.unitPrice) + (line.labourUnit ?? 0),
+          materialUnit: line.materialUnit ?? line.unitPrice,
+          labourUnit: line.labourUnit ?? 0,
+        })),
+        ...(originalRef ? [revisionLine(originalRef)] : []),
+      ],
+      approvalStatus: "ready_for_approval",
+      scanId: job.takeoffScanId,
+    });
+    setBusy(false);
+    if (result.ok === false) {
+      setUploadError(result.error);
+      return;
+    }
+    if (job.takeoffScanId) {
+      navigate(`/detection/${job.takeoffScanId}?estimate=${encodeURIComponent(result.reference)}`);
+    }
+  }
+
   function draftVariationInvoice(job: VariationJob) {
     if (job.money.variationExGst == null) {
       setUploadError("Save both quotes before drafting the invoice. There is no contract variation to use.");
@@ -181,6 +222,10 @@ export default function VariationReportScreen() {
     }
     if (action.id === "submit_for_approval" || action.id === "open_approvals") {
       navigate(approvalsHref(job.takeoffScanId, job.quoteReference));
+      return;
+    }
+    if (action.id === "create_new_estimate") {
+      void createNewEstimate(job);
       return;
     }
     if (action.id === "draft_invoice") draftVariationInvoice(job);
@@ -310,7 +355,21 @@ function VariationDetail({
 }) {
   const latest = job.versions.length > 1 ? job.versions[job.versions.length - 1] : null;
   const primary = job.flow.primary;
-  const primaryLabel = busy && primary?.id === "upload_revised_plan" ? "Reading revised plan…" : primary?.label;
+  const primaryLabel = busy && primary?.id === "upload_revised_plan"
+    ? "Reading revised plan…"
+    : busy && primary?.id === "create_new_estimate"
+      ? "Creating estimate…"
+      : primary?.label;
+  const first = job.versions[0];
+  const variance = first && latest && job.baseEstimate
+    ? estimateVariance({
+      originalRef: job.baseEstimate.reference || job.baseEstimate.ref || null,
+      originalLines: first.lines,
+      nextLines: latest.lines,
+      originalEstimate: job.baseEstimate,
+      nextEstimate: job.revisedEstimate,
+    })
+    : null;
   const flagged = latest
     ? latest.changes.filter(line => Math.abs(line.materialDelta + line.labourDelta) >= 200 || line.change === "removed").slice(0, 6)
     : [];
@@ -325,6 +384,7 @@ function VariationDetail({
         </p>
       )}
       <ContractFigures job={job} />
+      {variance && <EstimateVariancePanel variance={variance} mode="summary" />}
       {job.flow.secondary.length > 0 && (
         <div className="variation-actions" role="group" aria-label="Other actions">
           {job.flow.secondary.map(action => (
@@ -452,8 +512,8 @@ function VariationBanner({
         </div>
         {flow.primary && primaryLabel && (
           <PrimaryButton
-            disabled={busy && flow.primary.id === "upload_revised_plan"}
-            ariaBusy={busy && flow.primary.id === "upload_revised_plan"}
+            disabled={busy && (flow.primary.id === "upload_revised_plan" || flow.primary.id === "create_new_estimate")}
+            ariaBusy={busy && (flow.primary.id === "upload_revised_plan" || flow.primary.id === "create_new_estimate")}
             onClick={() => onAction(flow.primary as VariationAction)}
           >
             {primaryLabel}

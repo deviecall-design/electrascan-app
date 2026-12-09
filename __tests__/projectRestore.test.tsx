@@ -72,7 +72,7 @@ describe("restored project surfaces", () => {
     expect(screen.getAllByText("Recessed downlight").length).toBeGreaterThan(0);
     expect(screen.getByText("Original plan")).toBeInTheDocument();
     expect(screen.getByText("Variation 1")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "You need to price this variation." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You need to create a new estimate for this variation." })).toBeInTheDocument();
     expect(screen.getAllByText(/materials/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/labour/).length).toBeGreaterThan(0);
   });
