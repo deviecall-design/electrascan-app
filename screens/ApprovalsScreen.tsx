@@ -262,6 +262,11 @@ export default function ApprovalsScreen() {
                 marginPct={marginForQuote(selectedEstimate?.margin_pct)}
                 minVerifiedPct={null}
                 approvalStatus={selectedEstimate ? statusOf(selectedEstimate) : "ready_for_approval"}
+                contractQuote={selectedEstimate ? {
+                  subtotal: selectedEstimate.subtotal,
+                  marginPct: selectedEstimate.margin_pct,
+                  value: selectedEstimate.value,
+                } : null}
                 initialScope={readScopeFromEstimate(selectedEstimate)}
                 onApproval={next => {
                   if (reference) setApprovalOverrides(current => ({ ...current, [reference]: next }));
