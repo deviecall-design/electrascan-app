@@ -1,16 +1,24 @@
 /**
  * Turn kept matches into takeoff marks. Quantity is the kept count.
- * The line stays pending until a director or office admin approves it.
+ * A new line stays pending until a director or office admin approves it.
+ * Keeping more hits on a line that already exists adds to its marks.
+ * An approved count stays approved when that quantity does not change.
  * Price is applied by the workspace from the labour card and the TLE list.
  */
 
-import { isMeasuredItem, type PlanMark, type StoredDetectedItem } from "../scanRecord";
+import {
+  isMeasuredItem,
+  type DetectionStatus,
+  type PlanMark,
+  type StoredDetectedItem,
+} from "../scanRecord";
 import {
   GROUP_LABEL,
   rateForItem,
   type RateLike,
   type TakeoffGroupId,
 } from "../takeoff";
+import { boxesCrowd } from "./geometry";
 import type { SymbolHit } from "./types";
 
 export interface ApplyMatchInput {
@@ -51,6 +59,56 @@ export function keptMatchCount(marks: PlanMark[] | undefined): number {
 
 export { isMeasuredItem };
 
+function markPage(mark: PlanMark): number {
+  return typeof mark.page === "number" ? mark.page : 0;
+}
+
+function copyMark(mark: PlanMark): PlanMark {
+  return { ...mark, ...(mark.box ? { box: { ...mark.box } } : {}) };
+}
+
+/**
+ * Keep marks from other pages. On this page, drop a new box that sits on
+ * one already kept (same test as symbol-match non-maximum suppression).
+ */
+export function mergeMatchMarks(existing: PlanMark[], incoming: PlanMark[], pageIndex: number): PlanMark[] {
+  const merged = existing.map(copyMark);
+  for (const mark of incoming) {
+    const duplicate = merged.some(other => (
+      markPage(other) === pageIndex
+      && other.box
+      && mark.box
+      && boxesCrowd(other.box, mark.box)
+    ));
+    if (!duplicate) merged.push(mark);
+  }
+  return merged;
+}
+
+function countedMarks(marks: PlanMark[]): PlanMark[] {
+  return marks.filter(mark => !mark.rejected);
+}
+
+/**
+ * A changed count is no longer the count a director approved, so it goes
+ * back to pending. Confirmed meant that approval, so it returns to ai.
+ * A line the user added or rejected keeps that status.
+ * An unchanged count keeps its approval and its status.
+ */
+function approvalAfterMerge(
+  item: StoredDetectedItem,
+  nextQty: number,
+): { countApproval: "pending" | "approved"; status?: DetectionStatus } {
+  if (nextQty === item.qty) {
+    return {
+      countApproval: item.countApproval ?? "pending",
+      ...(item.status ? { status: item.status } : {}),
+    };
+  }
+  const status: DetectionStatus = item.status === "added" || item.status === "rejected" ? item.status : "ai";
+  return { countApproval: "pending", status };
+}
+
 export function applyMeasuredMatches(items: StoredDetectedItem[], input: ApplyMatchInput): StoredDetectedItem[] {
   const kept = input.hits.filter(hit => hit.confidence > 0);
   const marks = marksFromHits(kept, input.pageIndex);
@@ -60,16 +118,21 @@ export function applyMeasuredMatches(items: StoredDetectedItem[], input: ApplyMa
     const targetId = input.target.id;
     return items.map(item => {
       if (item.id !== targetId) return item;
+      const merged = mergeMatchMarks(item.marks ?? [], marks, input.pageIndex);
+      const counted = countedMarks(merged);
+      const nextQty = counted.length;
+      const nextAverage = nextQty === 0
+        ? item.conf
+        : counted.reduce((sum, mark) => sum + (mark.confidence || 0), 0) / nextQty;
       return {
         ...item,
-        qty,
-        marks,
-        conf: average,
-        x: marks[0]?.x ?? item.x,
-        y: marks[0]?.y ?? item.y,
+        qty: nextQty,
+        marks: merged,
+        conf: nextAverage,
+        x: counted[0]?.x ?? item.x,
+        y: counted[0]?.y ?? item.y,
         measured: true,
-        countApproval: "pending" as const,
-        status: "ai" as const,
+        ...approvalAfterMerge(item, nextQty),
       };
     });
   }
