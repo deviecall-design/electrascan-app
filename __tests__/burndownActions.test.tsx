@@ -147,23 +147,24 @@ describe("project report actions", () => {
     expect(screen.getAllByText(/\$280\.00 ex GST/).length).toBeGreaterThan(0);
   });
 
-  it("saves a TLE invoice onto the burndown", async () => {
+  it("saves a supplier invoice onto the burndown", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJob();
     await screen.findByText(/latest quote/);
-    await user.click(screen.getByRole("button", { name: "Add TLE invoice" }));
-    expect(await screen.findByRole("dialog", { name: "TLE invoice" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add supplier invoice" }));
+    expect(await screen.findByRole("dialog", { name: "Supplier invoice" })).toBeInTheDocument();
     expect(screen.getByLabelText("Supplier name")).toHaveValue("TLE");
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "125.50" } });
     fireEvent.change(screen.getByLabelText("Invoice reference"), { target: { value: "TLE-VERIFY" } });
     fireEvent.change(screen.getByLabelText("Cost date"), { target: { value: "2026-11-04" } });
-    fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify TLE invoice" } });
+    fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify supplier invoice" } });
     await user.click(screen.getByRole("button", { name: "Save cost" }));
-    expect(await screen.findByText("TLE invoice saved. The burndown includes it.")).toBeInTheDocument();
-    expect(posts[0].body).toMatchObject({ kind: "supplier", supplier: "TLE", reference: "TLE-VERIFY", amount: 125.5, note: "Verify TLE invoice" });
+    expect(await screen.findByText("Supplier invoice saved. The burndown includes it.")).toBeInTheDocument();
+    expect(posts[0].body).toMatchObject({ kind: "supplier", supplier: "TLE", reference: "TLE-VERIFY", amount: 125.5, note: "Verify supplier invoice" });
     expect(await screen.findByRole("img", { name: "Budget burndown" })).toBeInTheDocument();
     openWeek("2026-11-02");
-    expect(screen.getByText(/Verify TLE invoice/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Supplier invoice/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Verify supplier invoice/)).toBeInTheDocument();
     expect(screen.getByText(/TLE-VERIFY/)).toBeInTheDocument();
   });
 
@@ -198,11 +199,15 @@ describe("project report actions", () => {
 
     await user.click(screen.getByRole("button", { name: "Show inc GST" }));
     expect(screen.getByRole("button", { name: "Show ex GST" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Amounts are now shown including GST.")).toBeInTheDocument();
     expect(screen.getAllByText(/inc GST/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Show ex GST" }));
     expect(screen.getByRole("button", { name: "Show inc GST" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Milestones" }));
+    expect(screen.getByRole("heading", { name: "Milestones" })).toBeInTheDocument();
+    expect(screen.getByText(/Milestones are open/)).toBeInTheDocument();
+    expect(screen.queryByText("No draft invoices yet.")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Payment schedule", selected: true })).toBeInTheDocument();
     expect(screen.getByText("Deposit on signing")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Claim status" }));
@@ -215,7 +220,7 @@ describe("project report actions", () => {
     const claimButtons = screen.getAllByRole("button", { name: "Submit claim" });
     expect(claimButtons.length).toBeGreaterThan(0);
     await user.click(claimButtons[0]);
-    expect(await screen.findByText("Rough-in complete submitted. It is marked on the burndown.")).toBeInTheDocument();
+    expect(await screen.findByText(/Rough-in complete submitted/)).toBeInTheDocument();
     expect(posts.some(post => post.url.includes("kind=claims") && post.body.milestone_id === "rough-in" && post.body.status === "draft")).toBe(true);
     expect(screen.getByText(/Invoiced \(Draft\)/)).toBeInTheDocument();
 
@@ -243,7 +248,7 @@ describe("project report actions", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderJob();
     await screen.findByText(/latest quote/);
-    await user.click(screen.getByRole("button", { name: "Add TLE invoice" }));
+    await user.click(screen.getByRole("button", { name: "Add supplier invoice" }));
     fireEvent.change(screen.getByLabelText("Invoice reference"), { target: { value: "TLE-VERIFY" } });
     fireEvent.change(screen.getByLabelText("Cost note"), { target: { value: "Verify TLE invoice" } });
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "48" } });

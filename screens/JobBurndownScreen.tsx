@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { C } from "../components/desktop/tokens";
@@ -53,6 +53,7 @@ export default function JobBurndownScreen() {
   const [drawer, setDrawer] = useState<CostKind | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
+  const milestonesRef = useRef<HTMLDivElement>(null);
   const [gstMode, setGstMode] = useState<"ex" | "inc">("ex");
   const [openWeek, setOpenWeek] = useState<string | null>(null);
   const requestedTab = searchParams.get("tab");
@@ -111,6 +112,12 @@ export default function JobBurndownScreen() {
     });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (tab !== "milestones") return;
+    const node = milestonesRef.current;
+    if (node && typeof node.scrollIntoView === "function") node.scrollIntoView({ block: "start" });
+  }, [tab]);
 
   useEffect(() => {
     const main = document.querySelector(".es-main");
@@ -422,7 +429,7 @@ export default function JobBurndownScreen() {
     setDrawer(null);
     setDraftError(null);
     setTab("burndown");
-    const savedLabel = entry.kind === "timesheet" ? "Timesheet saved. The burndown includes it." : entry.kind === "supplier" ? "TLE invoice saved. The burndown includes it." : "Other cost saved. The burndown includes it.";
+    const savedLabel = entry.kind === "timesheet" ? "Timesheet saved. The burndown includes it." : entry.kind === "supplier" ? "Supplier invoice saved. The burndown includes it." : "Other cost saved. The burndown includes it.";
     const res = await fetch("/api/beta/records?kind=costs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -473,7 +480,21 @@ export default function JobBurndownScreen() {
       setActionNote(readableSaveError(body.error, `${row.label} is marked in this browser until the claim list accepts it.`));
       return;
     }
-    setActionNote(`${row.label} submitted. It is marked on the burndown.`);
+    setActionNote(`${row.label} submitted. It is marked on the burndown and stays after a reload.`);
+  }
+
+  function openMilestones() {
+    setPayTab("schedule");
+    setTab("milestones");
+    setActionNote("Milestones are open. Submit a claim on any stage that says Ready to Claim. The claim stays on this job after a reload.");
+  }
+
+  function toggleGst() {
+    setGstMode(current => {
+      const next = current === "ex" ? "inc" : "ex";
+      setActionNote(next === "inc" ? "Amounts are now shown including GST." : "Amounts are now shown excluding GST.");
+      return next;
+    });
   }
 
   return (
@@ -507,16 +528,16 @@ export default function JobBurndownScreen() {
       {actionNote && <p role="status" style={{ color: C.ink, background: C.bg, borderRadius: 12, padding: "12px 14px" }}>{actionNote}</p>}
       <ListQueryNotice listKey="costs" status={noticeForLedger(listState.costs, ledgerCostLines)} noun="job costs" emptyText="No job costs recorded yet." showEmpty={tab === "overview" || tab === "burndown" || tab === "hours" || tab === "overruns"} onRetry={() => setListAttempt(n => n + 1)} />
       <ListQueryNotice listKey="actuals" status={noticeForLedger(listState.actuals, ledgerCostLines)} noun="dated costs" emptyText="No dated costs recorded yet." showEmpty={tab === "overview" || tab === "burndown" || tab === "hours"} onRetry={() => setListAttempt(n => n + 1)} />
-      <ListQueryNotice listKey="invoices" status={listState.invoices} noun="draft invoices" emptyText="No draft invoices yet." showEmpty={tab === "overview" || tab === "milestones"} onRetry={() => setListAttempt(n => n + 1)} />
+      <ListQueryNotice listKey="invoices" status={listState.invoices} noun="draft invoices" emptyText="No draft invoices yet." showEmpty={tab === "overview"} onRetry={() => setListAttempt(n => n + 1)} />
       <ListQueryNotice listKey="claims" status={listState.claims} noun="milestone claims" emptyText="No milestone claims yet." showEmpty={tab === "overview" || tab === "milestones"} onRetry={() => setListAttempt(n => n + 1)} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0" }}>
-          <button type="button" aria-pressed={gstMode === "inc"} onClick={() => setGstMode(current => current === "ex" ? "inc" : "ex")} style={burndownTab}>
+          <button type="button" aria-pressed={gstMode === "inc"} onClick={toggleGst} style={burndownTab}>
           {gstMode === "ex" ? "Show inc GST" : "Show ex GST"}
         </button>
         <button type="button" onClick={() => openDrawer("timesheet")} style={quietBtn}>Add timesheet</button>
-        <button type="button" onClick={() => openDrawer("supplier")} style={quietBtn}>Add TLE invoice</button>
+        <button type="button" onClick={() => openDrawer("supplier")} style={quietBtn}>Add supplier invoice</button>
         <button type="button" onClick={() => openDrawer("other")} style={quietBtn}>Add other cost</button>
-        <button type="button" onClick={() => setTab("milestones")} style={quietBtn}>Milestones</button>
+        <button type="button" aria-pressed={tab === "milestones"} onClick={openMilestones} style={{ ...quietBtn, ...(tab === "milestones" ? { background: C.ink, color: "#fff", border: `1px solid ${C.ink}` } : {}) }}>Milestones</button>
         <button type="button" onClick={() => void exportLedger()} style={quietBtn}>Export Excel</button>
       </div>
       <form onSubmit={saveDates} style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
@@ -680,7 +701,7 @@ export default function JobBurndownScreen() {
                           {week.items.length === 0 && <div style={{ color: C.textMuted }}>No cost lines this week.</div>}
                           {week.items.map(item => (
                             <div key={item.id} style={{ overflowWrap: "anywhere" }}>
-                              {item.date} · {item.kind} · {[item.roleName, item.supplier, item.note].filter(Boolean).join(" · ") || "Cost"} · {show(item.amount)}
+                              {item.date} · {costKindLabel(item.kind)} · {[item.roleName, item.supplier, item.note].filter(Boolean).join(" · ") || "Cost"} · {show(item.amount)}
                               {item.hours ? ` · ${item.hours}h` : ""}
                               {item.reference ? ` · ${item.reference}` : ""}
                             </div>
@@ -752,7 +773,9 @@ export default function JobBurndownScreen() {
         </>
       )}
       {tab === "milestones" && (
-        <>
+        <div ref={milestonesRef} id="job-milestones" style={{ scrollMarginTop: 88 }}>
+          <h2 style={{ margin: "0 0 8px", fontSize: 22 }}>Milestones</h2>
+          <p style={{ margin: "0 0 12px", color: C.textMuted }}>Payment schedule for this job. Submit a claim when a stage is ready. Submitted claims stay on the job after a reload.</p>
           <div role="tablist" aria-label="Milestone views" style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 12 }}>
             {(["schedule", "claims", "deposit"] as const).map(id => (
               <button key={id} type="button" role="tab" aria-selected={payTab === id} onClick={() => setPayTab(id)} style={{ ...quietBtn, background: payTab === id ? C.orange : "#fff", color: payTab === id ? "#fff" : C.text }}>
@@ -809,7 +832,7 @@ export default function JobBurndownScreen() {
               <p style={{ color: C.textMuted, fontSize: 13 }}>The deposit is credited against the contract. Retention is held back from the final payment until the defect period ends.</p>
             </>
           )}
-        </>
+        </div>
       )}
       {tab === "overruns" && (
         <>
@@ -827,7 +850,7 @@ export default function JobBurndownScreen() {
           {overrunAmount === 0 && <p style={{ color: C.textMuted }}>No unplanned costs yet. Other costs, and labour or supplier spend above the quote, appear here.</p>}
           {otherSpent > 0 && <OverrunRow label="Other costs" note="Logged outside labour and supplier invoices" amount={show(otherSpent)} />}
           {labourSpent > labourBudget && <OverrunRow label="Labour over quote" note="Timesheets above the quoted labour" amount={show(roundCents(labourSpent - labourBudget))} />}
-          {materialsSpent > materialsBudget && <OverrunRow label="Supplier over quote" note="TLE and other supplier invoices above the quoted materials" amount={show(roundCents(materialsSpent - materialsBudget))} />}
+          {materialsSpent > materialsBudget && <OverrunRow label="Supplier over quote" note="Supplier invoices above the quoted materials" amount={show(roundCents(materialsSpent - materialsBudget))} />}
         </>
       )}
       {tab === "accounting" && <AccountingConnect />}
@@ -847,7 +870,7 @@ export default function JobBurndownScreen() {
           className="es-cost-sheet"
           style={{ width: "min(440px, 100%)", maxHeight: "100dvh", height: "100%", overflow: "auto", background: "#fff", boxSizing: "border-box", padding: "20px 20px calc(24px + env(safe-area-inset-bottom))" }}
         >
-          <h2 id="cost-drawer-title" style={{ marginTop: 0 }}>{drawer === "timesheet" ? "Timesheet" : drawer === "supplier" ? "TLE invoice" : "Other cost"}</h2>
+          <h2 id="cost-drawer-title" style={{ marginTop: 0 }}>{drawer === "timesheet" ? "Timesheet" : drawer === "supplier" ? "Supplier invoice" : "Other cost"}</h2>
           <label style={drawerLabel}>Date<input aria-label="Cost date" type="date" value={costDraft.date} onChange={event => setCostDraft(current => ({ ...current, date: event.target.value }))} style={drawerField} /></label>
           {drawer === "timesheet" && (
             <>
@@ -952,6 +975,12 @@ function statusTone(status: ReportClaimStatus): string {
   if (status === "ready") return C.amber;
   if (status === "invoiced" || status === "invoiced-draft") return C.orange;
   return C.textMuted;
+}
+
+function costKindLabel(kind: CostKind): string {
+  if (kind === "timesheet") return "Timesheet";
+  if (kind === "supplier") return "Supplier invoice";
+  return "Other cost";
 }
 
 function readableSaveError(text: unknown, fallback: string): string {
