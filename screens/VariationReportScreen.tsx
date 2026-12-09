@@ -26,13 +26,6 @@ import {
   type VariationStepVisual,
 } from "../lib/variationFlow";
 
-const TONE: Record<string, { fg: string; bg: string; label: string }> = {
-  added: { fg: "#065f46", bg: "#ecfdf5", label: "Added" },
-  removed: { fg: "#9f1239", bg: "#fff1f2", label: "Removed" },
-  increased: { fg: "#9a3412", bg: "#fffbeb", label: "Changed" },
-  decreased: { fg: "#9a3412", bg: "#fffbeb", label: "Changed" },
-};
-
 const CHIP: Record<string, { fg: string; bg: string }> = {
   Draft: { fg: "#1e293b", bg: "#f1f5f9" },
   "Ready to submit": { fg: "#1e3a8a", bg: "#eef4ff" },
@@ -55,10 +48,6 @@ interface ChainScan {
   detected_items?: unknown;
 }
 
-function signedEx(amount: number) {
-  return `${amount < 0 ? "−" : "+"}${formatGstMoney(Math.abs(amount), "ex")}`;
-}
-
 function signedInc(amount: number) {
   if (amount === 0) return formatGstMoney(0, "inc");
   return `${amount < 0 ? "−" : "+"}${formatGstMoney(Math.abs(amount), "inc")}`;
@@ -74,8 +63,6 @@ export default function VariationReportScreen() {
   const [addedScans, setAddedScans] = useState<ChainScan[]>([]);
   const [busy, setBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [noteFor, setNoteFor] = useState<string | null>(null);
 
   const rateRows = (rates || []) as RateLike[];
   const known = (scansQuery.data as ChainScan[]).filter(scan => linesFromDetected(scan.detected_items, rateRows).length > 0);
@@ -320,10 +307,6 @@ export default function VariationReportScreen() {
               job={selected}
               busy={busy}
               uploadError={uploadError}
-              notes={notes}
-              noteFor={noteFor}
-              onNoteFor={setNoteFor}
-              onNotes={setNotes}
               onAction={action => runAction(selected, action)}
             />
           )}
@@ -338,19 +321,11 @@ function VariationDetail({
   job,
   busy,
   uploadError,
-  notes,
-  noteFor,
-  onNoteFor,
-  onNotes,
   onAction,
 }: {
   job: VariationJob;
   busy: boolean;
   uploadError: string | null;
-  notes: Record<string, string>;
-  noteFor: string | null;
-  onNoteFor: (value: string | null) => void;
-  onNotes: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   onAction: (action: VariationAction) => void;
 }) {
   const latest = job.versions.length > 1 ? job.versions[job.versions.length - 1] : null;
@@ -361,18 +336,15 @@ function VariationDetail({
       ? "Creating estimate…"
       : primary?.label;
   const first = job.versions[0];
-  const variance = first && latest && job.baseEstimate
+  const variance = first && latest
     ? estimateVariance({
-      originalRef: job.baseEstimate.reference || job.baseEstimate.ref || null,
+      originalRef: job.baseEstimate?.reference || job.baseEstimate?.ref || job.revisedEstimate?.reference || job.revisedEstimate?.ref || null,
       originalLines: first.lines,
       nextLines: latest.lines,
       originalEstimate: job.baseEstimate,
       nextEstimate: job.revisedEstimate,
     })
     : null;
-  const flagged = latest
-    ? latest.changes.filter(line => Math.abs(line.materialDelta + line.labourDelta) >= 200 || line.change === "removed").slice(0, 6)
-    : [];
 
   return (
     <div>
@@ -383,80 +355,13 @@ function VariationDetail({
           {job.revisedEstimate ? "Quote" : "Original quote"} {job.quoteReference}
         </p>
       )}
-      <ContractFigures job={job} />
-      {variance && <EstimateVariancePanel variance={variance} mode="summary" />}
+      {variance ? <EstimateVariancePanel variance={variance} /> : <ContractFigures job={job} />}
       {job.flow.secondary.length > 0 && (
         <div className="variation-actions" role="group" aria-label="Other actions">
           {job.flow.secondary.map(action => (
             <GhostButton key={action.id} onClick={() => onAction(action)}>{action.label}</GhostButton>
           ))}
         </div>
-      )}
-
-      {latest && latest.changes.length > 0 && (
-        <>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            {[
-              ["Added", latest.changes.filter(line => line.change === "added").length],
-              ["Removed", latest.changes.filter(line => line.change === "removed").length],
-              ["Changed", latest.changes.filter(line => line.change === "increased" || line.change === "decreased").length],
-            ].filter(([, count]) => count > 0).map(([label, count]) => (
-              <Count key={label} label={String(label)} count={Number(count)} />
-            ))}
-          </div>
-          <p style={{ color: "#334155", fontSize: 14, marginTop: 0 }}>
-            Line changes are ex GST. The contract above includes margin and GST.
-          </p>
-          <Card style={{ padding: 0, marginBottom: 16, overflow: "auto" }}>
-            <table className="es-data-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead>
-                <tr>
-                  {["Change", "Component", "Was", "Now", "Cost impact"].map(heading => (
-                    <th key={heading} style={{ textAlign: "left", padding: 10, background: "#F8FAFC", color: "#334155", fontSize: 12 }}>{heading}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {latest.changes.map(line => (
-                  <tr key={`${line.change}-${line.description}`}>
-                    <td data-label="Change" style={{ padding: 10, borderTop: `1px solid ${C.border}` }}>{TONE[line.change].label}</td>
-                    <td data-label="Component" style={{ padding: 10, borderTop: `1px solid ${C.border}` }}>{line.description}</td>
-                    <td data-label="Was" style={{ padding: 10, borderTop: `1px solid ${C.border}` }}>{line.prevQty || "—"}</td>
-                    <td data-label="Now" style={{ padding: 10, borderTop: `1px solid ${C.border}` }}>{line.newQty || "—"}</td>
-                    <td data-label="Cost impact" style={{ padding: 10, borderTop: `1px solid ${C.border}`, fontWeight: 700 }}>{signedEx(line.delta)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        </>
-      )}
-
-      {flagged.length > 0 && (
-        <>
-          <h3 style={{ fontSize: 14, margin: "0 0 8px" }}>Lines to check</h3>
-          <p style={{ color: "#334155", fontSize: 14, marginTop: 0 }}>These lines moved by $200 or more, or were removed.</p>
-          {flagged.map(line => (
-            <Card key={`risk-${line.description}`} style={{ padding: 12, marginBottom: 8 }}>
-              <div style={{ fontWeight: 700 }}>{TONE[line.change].label}: {line.description}</div>
-              <div style={{ color: "#334155", fontSize: 14, marginTop: 4 }}>{signedEx(line.materialDelta + line.labourDelta)}</div>
-              {notes[line.description] && <div style={{ marginTop: 4 }}>{notes[line.description]}</div>}
-              {noteFor === line.description ? (
-                <input
-                  aria-label={`Note for ${line.description}`}
-                  value={notes[line.description] || ""}
-                  onChange={event => onNotes(current => ({ ...current, [line.description]: event.target.value }))}
-                  onBlur={() => onNoteFor(null)}
-                  style={{ marginTop: 8, minHeight: 44, width: "100%", maxWidth: 420, fontSize: 16, borderRadius: 8, border: `1px solid ${C.border}`, padding: "0 8px", background: "#fff" }}
-                />
-              ) : (
-                <div style={{ marginTop: 8 }}>
-                  <GhostButton onClick={() => onNoteFor(line.description)}>Add note</GhostButton>
-                </div>
-              )}
-            </Card>
-          ))}
-        </>
       )}
 
       <p style={{ color: "#334155", fontSize: 14 }}>
@@ -570,14 +475,6 @@ function ContractFigures({ job }: { job: VariationJob }) {
 function StatusChip({ label }: { label: string }) {
   const tone = CHIP[label] || { fg: "#1e293b", bg: "#f1f5f9" };
   return <span className="variation-chip" style={{ color: tone.fg, background: tone.bg }}>{label}</span>;
-}
-
-function Count({ label, count }: { label: string; count: number }) {
-  return (
-    <span className="variation-chip" style={{ color: "#1e293b", background: "#f1f5f9" }}>
-      {count} {label.toLowerCase()}
-    </span>
-  );
 }
 
 function variationCsv(lines: VariationLine[]): string {

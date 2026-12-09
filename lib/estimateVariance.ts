@@ -12,6 +12,12 @@ import {
 
 export const REVISION_META = "revision_of";
 
+/** Shown under the line list so ex-GST cost is not read as the contract difference. */
+export const LINE_COST_NOTE = "Line changes are ex GST at cost; the difference includes margin and GST.";
+
+/** Shown on the quote, where Subtotal is the takeoff and New contract is inc GST. */
+export const QUOTE_SUBTOTAL_NOTE = "The subtotal on this quote is the takeoff ex GST, before margin and GST. The new contract includes margin and GST.";
+
 export function revisionLine(reference: string) {
   return {
     meta: REVISION_META,

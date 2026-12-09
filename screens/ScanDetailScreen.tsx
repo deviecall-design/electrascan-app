@@ -94,7 +94,7 @@ import { ariesMarginSuggestion } from "../lib/ariesSuggestion";
 import { lineTotal as qtyRateTotal } from "../lib/quoteTotals";
 import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
 import { linesOf } from "../lib/variationDiff";
-import { revisionReference, varianceFromEstimates } from "../lib/estimateVariance";
+import { QUOTE_SUBTOTAL_NOTE, revisionReference, varianceFromEstimates } from "../lib/estimateVariance";
 import EstimateVariancePanel from "../components/EstimateVariance";
 import { bindOpenedEstimate } from "../lib/quotePanel";
 import { quoteStatusFromRecord } from "../lib/quoteStatus";
@@ -1749,7 +1749,7 @@ function StepQuote({
         This contract is fixed at {formatGstMoney(quoted.incGst, "inc")}. Takeoff changes after it was sent or approved do not move it.
       </p>
     )}
-    {variance && <EstimateVariancePanel variance={variance} />}
+    {variance && <EstimateVariancePanel variance={variance} aside={QUOTE_SUBTOTAL_NOTE} />}
     <EstimateBoard
       companyName={company.name}
       licence={company.licence}

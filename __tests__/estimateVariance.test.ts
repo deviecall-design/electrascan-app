@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { estimateVariance, revisionLine, revisionReference } from "../lib/estimateVariance";
+import { estimateVariance, LINE_COST_NOTE, QUOTE_SUBTOTAL_NOTE, revisionLine, revisionReference } from "../lib/estimateVariance";
+import { roundCents } from "../lib/quoteTotals";
 import { variationFlow } from "../lib/variationFlow";
 
 describe("estimate variance", () => {
@@ -32,6 +33,11 @@ describe("estimate variance", () => {
     expect(variance.nextIncGst).toBe(1870);
     expect(variance.differenceIncGst).toBe(159.5);
     expect(variance.caption).toBe("Saved contract, inc GST.");
+    const costExGst = roundCents(variance.changes.reduce((sum, line) => sum + line.delta, 0));
+    expect(costExGst).toBe(116);
+    expect(roundCents(costExGst * 1.25 * 1.1)).toBe(159.5);
+    expect(LINE_COST_NOTE).toBe("Line changes are ex GST at cost; the difference includes margin and GST.");
+    expect(QUOTE_SUBTOTAL_NOTE).toMatch(/before margin and GST/);
   });
 
   it("reads the original reference stored on the new estimate", () => {
