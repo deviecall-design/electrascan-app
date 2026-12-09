@@ -22,6 +22,17 @@ describe("quotedTotalIncGst", () => {
     ).toBe(151846.53);
   });
 
+  it("keeps an approved quote on the saved total when takeoff lines have moved", () => {
+    expect(quotedTotalIncGst({
+      status: "approved",
+      approval_status: "approved",
+      value: 31809.25,
+      subtotal: 23134,
+      margin_pct: 25,
+      items: [{ qty: 1, unitPrice: 33785, status: "confirmed" }],
+    })).toBe(31809.25);
+  });
+
   it("derives from subtotal + margin when value is missing", () => {
     const derived = quotedTotalIncGst({ subtotal: 2600, margin_pct: 15, value: 0 });
     expect(derived).toBe(computeQuoteTotals(2600, 15).total);

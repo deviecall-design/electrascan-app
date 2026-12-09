@@ -5,7 +5,7 @@ import { PageHeader, Card, Footer } from "../components/ui/anthropic";
 import useSupabaseQuery from "../hooks/useSupabaseQuery";
 import { fetchEstimates, fetchScans } from "../services/supabaseData";
 import { readDetectedItems } from "../lib/scanRecord";
-import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
+import { estimateTotal, formatGstMoney, quoteContract } from "../lib/estimateTotal";
 import { displayClient } from "../lib/jobLink";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { workflowStageIndex } from "../lib/workflowStage";
@@ -27,7 +27,7 @@ export default function JobsScreen() {
 
   const jobs = useMemo(() => {
     const scanRows = scans as Array<{ id?: string; client?: string | null; file_name?: string; detected_items?: unknown; estimate_ref?: string | null }>;
-    const estimateRows = estimates as Array<{ id?: string; client?: string | null; project_name?: string | null; drawing_file?: string | null; reference?: string | null; ref?: string | null; status?: string | null; approval_status?: string | null; created_at?: string | null }>;
+    const estimateRows = estimates as Array<{ id?: string; client?: string | null; project_name?: string | null; drawing_file?: string | null; reference?: string | null; ref?: string | null; status?: string | null; approval_status?: string | null; created_at?: string | null; subtotal?: number | null; margin_pct?: number | null; value?: number | null }>;
     const labels = indexRows(estimateRows as Array<Record<string, unknown>>, scanRows as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const cards = estimateRows.map(row => {
       const reference = row.reference || row.ref || "";
@@ -40,12 +40,7 @@ export default function JobsScreen() {
         name,
         family: name.replace(/\s*\(v\d+\)$/i, ""),
         client: displayClient({ client: row.client, projectName: row.project_name, drawingFile: row.drawing_file, fileName: scan?.file_name }),
-        quoted: estimateTotal({
-          items: readDetectedItems(scan?.detected_items),
-          marginPct: (row as { margin_pct?: number | null }).margin_pct,
-          subtotal: (row as { subtotal?: number | null }).subtotal,
-          value: (row as { value?: number | null }).value,
-        }).incGst,
+        quoted: quoteContract(row, readDetectedItems(scan?.detected_items)).incGst,
         reference: reference || null,
         approved,
         bucket: projectBucket(row.approval_status || row.status),

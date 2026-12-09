@@ -1,12 +1,16 @@
 /**
  * One quoted total for an estimate.
- * Priced takeoff lines win over a saved subtotal, and a saved subtotal wins
- * over a stale GST-inclusive value. Margin is the estimate's own margin.
+ *
+ * A draft follows the priced takeoff lines, then the saved subtotal.
+ * A quote that has been sent or approved stays on the subtotal and the
+ * GST-inclusive value saved with it. Later takeoff edits do not move
+ * that contract. Margin is the estimate's own margin.
  */
 
+import { approvalFromRow } from "./approvalStatus";
 import { quotedSellExGst } from "./jobLink";
 import { marginForQuote } from "./margin";
-import { computeQuoteTotals, formatAud, roundCents } from "./quoteTotals";
+import { AU_GST_RATE, computeQuoteTotals, formatAud, roundCents } from "./quoteTotals";
 
 export interface PricedLine {
   qty?: number;
@@ -19,6 +23,8 @@ export interface EstimateTotalInput {
   subtotal?: number | null;
   marginPct?: number | null;
   value?: number | null;
+  /** Sent, approved, and materials-sent quotes keep the saved contract. */
+  locked?: boolean;
 }
 
 export interface EstimateTotal {
@@ -33,7 +39,66 @@ export interface EstimateTotal {
   basis: "lines" | "subtotal" | "stored";
 }
 
+export function contractIsFrozen(row: {
+  approval_status?: string | null;
+  status?: string | null;
+} | null | undefined): boolean {
+  if (!row) return false;
+  return approvalFromRow(row) !== "ready_for_approval";
+}
+
+export function quoteContract(
+  row: {
+    subtotal?: number | null;
+    margin_pct?: number | null;
+    value?: number | null;
+    approval_status?: string | null;
+    status?: string | null;
+  } | null | undefined,
+  items?: PricedLine[] | null,
+): EstimateTotal {
+  return estimateTotal({
+    items,
+    subtotal: row?.subtotal,
+    marginPct: row?.margin_pct,
+    value: row?.value,
+    locked: contractIsFrozen(row),
+  });
+}
+
+function frozenContract(input: EstimateTotalInput): EstimateTotal {
+  const marginPct = marginForQuote(input.marginPct);
+  const savedSubtotal = Number(input.subtotal ?? 0);
+  if (Number.isFinite(savedSubtotal) && savedSubtotal > 0) {
+    const totals = computeQuoteTotals(savedSubtotal, marginPct);
+    return {
+      sellExGst: totals.subtotal,
+      marginPct: totals.marginPct,
+      marginExGst: totals.marginAmount,
+      contractExGst: roundCents(totals.subtotal + totals.marginAmount),
+      gst: totals.gst,
+      incGst: totals.total,
+      basis: "subtotal",
+    };
+  }
+  const incGst = roundCents(Number(input.value) || 0);
+  const contractExGst = roundCents(incGst / (1 + AU_GST_RATE));
+  const gst = roundCents(incGst - contractExGst);
+  const divisor = 1 + marginPct / 100;
+  const sellExGst = divisor > 0 ? roundCents(contractExGst / divisor) : contractExGst;
+  return {
+    sellExGst,
+    marginPct,
+    marginExGst: roundCents(contractExGst - sellExGst),
+    contractExGst,
+    gst,
+    incGst,
+    basis: "stored",
+  };
+}
+
 export function estimateTotal(input: EstimateTotalInput): EstimateTotal {
+  if (input.locked) return frozenContract(input);
   const lineSell = input.items ? quotedSellExGst(input.items) : 0;
   const savedSubtotal = Number(input.subtotal ?? 0);
   const marginPct = marginForQuote(input.marginPct);

@@ -52,6 +52,19 @@ describe("opened estimate panel", () => {
     expect(bound?.estimateId).toBe("EST-2611-0003");
     expect(bound?.marginPct).toBe(25);
     expect(bound?.incGst).toBe(46454.38);
+    expect(bound?.locked).toBe(false);
+  });
+
+  it("keeps an approved quote on the saved contract", () => {
+    const bound = bindOpenedEstimate({
+      openedRef: "EST-2611-0003",
+      estimates: estimates.map(row => row.reference === "EST-2611-0003"
+        ? { ...row, approval_status: "approved", status: "approved" }
+        : row),
+      items: lines,
+    });
+    expect(bound?.locked).toBe(true);
+    expect(bound?.incGst).toBe(31809.25);
   });
 });
 

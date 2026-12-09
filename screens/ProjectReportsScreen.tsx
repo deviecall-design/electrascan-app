@@ -14,7 +14,7 @@ import { loadLabourCard } from "../lib/labourRates";
 import { loadPriceList } from "../lib/contractorPrices";
 import type { StoredContractorPrice } from "../lib/priceFile";
 import { readDetectedItems } from "../lib/scanRecord";
-import { estimateTotal } from "../lib/estimateTotal";
+import { quoteContract } from "../lib/estimateTotal";
 import { draftInvoice, toMyobCsv, toXeroCsv, type DraftInvoice } from "../lib/invoiceExport";
 import { loadDefaultMargin } from "../lib/margin";
 import { milestoneAfterSave } from "../lib/progressClaim";
@@ -86,12 +86,7 @@ function projectsFrom(estimates: any[], scans: any[], rates: RateLike[] = [], pr
   const fromEstimates: ProjectRow[] = estimates.map(row => {
     const lines = linesOf(row);
     const scan = scans.find(item => item.estimate_ref && item.estimate_ref === (row.reference || row.ref));
-    const total = estimateTotal({
-      items: readDetectedItems(scan?.detected_items),
-      subtotal: row.subtotal,
-      marginPct: row.margin_pct,
-      value: row.value,
-    });
+    const total = quoteContract(row, readDetectedItems(scan?.detected_items));
     return {
       id: row.id,
       client: row.client ?? null,

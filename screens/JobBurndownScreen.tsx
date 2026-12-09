@@ -14,7 +14,7 @@ import { buildLedger, categoryOverrun, claimCountsTowardTotal, ledgerRows, PACE_
 const LedgerChart = lazy(() => import("../components/desktop/LedgerChart"));
 import { readDetectedItems } from "../lib/scanRecord";
 import { resolveJobTarget } from "../lib/jobLink";
-import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
+import { formatGstMoney, quoteContract } from "../lib/estimateTotal";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { approvalFromRow } from "../lib/approvalStatus";
 import { getActiveCompanyProfile } from "../services/companyProfile";
@@ -66,19 +66,14 @@ export default function JobBurndownScreen() {
 
   const job = useMemo(() => {
     const scanRows = scans as Array<{ id?: string; client?: string | null; file_name?: string | null; estimate_ref?: string | null; detected_items?: unknown }>;
-    const estimateRows = estimates as Array<{ id?: string; client?: string | null; project_name?: string | null; drawing_file?: string | null; reference?: string | null; ref?: string | null; margin_pct?: number | null; status?: string | null; approval_status?: string | null }>;
+    const estimateRows = estimates as Array<{ id?: string; client?: string | null; project_name?: string | null; drawing_file?: string | null; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; status?: string | null; approval_status?: string | null }>;
     const resolved = resolveJobTarget(jobId, scanRows, estimateRows);
     const estimate = resolved.estimate;
     const items = resolved.scans.flatMap(scan => readDetectedItems(scan.detected_items));
     const labour = takeoffLabourBudget(items, assemblies, labourRate, labourCard);
     const hours = labour.hours;
     const labourDollars = labour.dollars;
-    const total = estimateTotal({
-      items,
-      subtotal: (estimate as { subtotal?: number | null } | null)?.subtotal,
-      marginPct: estimate?.margin_pct,
-      value: (estimate as { value?: number | null } | null)?.value,
-    });
+    const total = quoteContract(estimate, items);
     const approved = estimate ? ["approved", "materials_sent"].includes(approvalFromRow(estimate)) : false;
     const labels = indexRows(estimateRows as Array<Record<string, unknown>>, scanRows as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const reference = estimate?.reference || estimate?.ref || resolved.scans[0]?.estimate_ref || "";
