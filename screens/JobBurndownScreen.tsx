@@ -16,6 +16,7 @@ const LedgerChart = lazy(() => import("../components/desktop/LedgerChart"));
 import { readDetectedItems } from "../lib/scanRecord";
 import { resolveJobTarget } from "../lib/jobLink";
 import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
+import { savedContract } from "../lib/savedContract";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { approvalFromRow } from "../lib/approvalStatus";
 import { getActiveCompanyProfile } from "../services/companyProfile";
@@ -69,19 +70,21 @@ export default function JobBurndownScreen() {
 
   const job = useMemo(() => {
     const scanRows = scans as Array<{ id?: string; client?: string | null; file_name?: string | null; estimate_ref?: string | null; detected_items?: unknown }>;
-    const estimateRows = estimates as Array<{ id?: string; client?: string | null; project_name?: string | null; drawing_file?: string | null; reference?: string | null; ref?: string | null; margin_pct?: number | null; status?: string | null; approval_status?: string | null }>;
+    const estimateRows = estimates as Array<{ id?: string; client?: string | null; project_name?: string | null; drawing_file?: string | null; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; status?: string | null; approval_status?: string | null }>;
     const resolved = resolveJobTarget(jobId, scanRows, estimateRows);
-    const estimate = resolved.estimate;
+    const estimate = resolved.estimate as (typeof estimateRows)[number] | null;
     const items = resolved.scans.flatMap(scan => readDetectedItems(scan.detected_items));
     const labour = takeoffLabourBudget(items, assemblies, labourRate, labourCard);
     const hours = labour.hours;
     const labourDollars = labour.dollars;
-    const total = estimateTotal({
+    const money = {
       items,
-      subtotal: (estimate as { subtotal?: number | null } | null)?.subtotal,
+      subtotal: estimate?.subtotal,
       marginPct: estimate?.margin_pct,
-      value: (estimate as { value?: number | null } | null)?.value,
-    });
+      value: estimate?.value,
+    };
+    const total = estimateTotal(money);
+    const locked = savedContract(money);
     const approved = estimate ? ["approved", "materials_sent"].includes(approvalFromRow(estimate)) : false;
     const labels = indexRows(estimateRows as Array<Record<string, unknown>>, scanRows as Array<Record<string, unknown>>, readLocalDocumentLabels());
     const reference = estimate?.reference || estimate?.ref || resolved.scans[0]?.estimate_ref || "";
@@ -93,8 +96,9 @@ export default function JobBurndownScreen() {
       hours,
       labourDollars,
       margin: total.marginPct,
-      contract: total.incGst,
-      contractExGst: total.contractExGst,
+      contract: locked.incGst,
+      contractExGst: locked.exGst,
+      contractBasis: locked.basis,
       scanId: resolved.scans[0]?.id,
     };
   }, [scans, estimates, assemblies, labourRate, labourCard, jobId]);
@@ -492,7 +496,11 @@ export default function JobBurndownScreen() {
         </div>
       </div>
       <p role="status" style={{ color: C.ink, background: job.approved ? C.greenSoft : C.amberSoft, borderRadius: 12, padding: "12px 14px" }}>
-        {job.approved ? "Approved contract. Costs reduce what is left of that price." : "Projected. This estimate is not approved yet, so the baseline is the latest quote, not a signed contract."}
+        {job.approved
+          ? (job.contractBasis === "saved"
+            ? `Approved contract. Saved contract ${formatGstMoney(job.contract, "inc")}. Costs reduce what is left of that price.`
+            : "Approved contract. Costs reduce what is left of that price.")
+          : "Projected. This estimate is not approved yet, so the baseline is the latest quote, not a signed contract."}
       </p>
       {migrationNote && <p style={{ color: C.amber }}>{migrationNote}</p>}
       {actionNote && <p role="status" style={{ color: C.ink, background: C.bg, borderRadius: 12, padding: "12px 14px" }}>{actionNote}</p>}

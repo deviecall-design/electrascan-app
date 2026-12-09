@@ -9,6 +9,7 @@ import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
 import { displayClient } from "../lib/jobLink";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { workflowStageIndex } from "../lib/workflowStage";
+import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import StagePipeline from "../components/desktop/StagePipeline";
 import QueryBanner from "../components/QueryBanner";
 
@@ -32,7 +33,8 @@ export default function JobsScreen() {
     const cards = estimateRows.map(row => {
       const reference = row.reference || row.ref || "";
       const scan = scanRows.find(item => item.estimate_ref === reference);
-      const approved = row.status === "approved" || row.approval_status === "approved" || row.approval_status === "materials_sent";
+      const quoteStatus = quoteStatusFromRecord(row);
+      const approved = quoteStatus.state === "approved" || quoteStatus.state === "materials_sent";
       const name = labels.byReference[reference] || (row.id ? labels.byEstimateId[row.id] : "") || reference || "Untitled plan";
       return {
         key: reference || row.id || scan?.id || "job",
@@ -48,6 +50,8 @@ export default function JobsScreen() {
         }).incGst,
         reference: reference || null,
         approved,
+        statusLabel: quoteStatus.label,
+        statusCopy: quoteStatus.copy,
         bucket: projectBucket(row.approval_status || row.status),
         updated: row.created_at ? String(row.created_at).slice(0, 10) : "—",
         stage: workflowStageIndex({ approval: row.approval_status || row.status, hasEstimate: true }),
@@ -65,6 +69,8 @@ export default function JobsScreen() {
         quoted: estimateTotal({ items: readDetectedItems(scan.detected_items) }).incGst,
         reference: scan.estimate_ref || null,
         approved: false,
+        statusLabel: quoteStatusFromRecord(null).label,
+        statusCopy: quoteStatusFromRecord(null).copy,
         bucket: "pending" as const,
         updated: "—",
         stage: 0,
@@ -101,10 +107,10 @@ export default function JobsScreen() {
               <div style={{ padding: 16 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <div style={{ fontWeight: 800, fontSize: 16, overflowWrap: "anywhere" }}>{job.name}</div>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: accent, textTransform: "capitalize" }}>{job.bucket}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: accent }}>{job.statusLabel}</span>
                 </div>
                 <p style={{ margin: "6px 0 0", color: C.textMuted, fontSize: 13 }}>{job.client || "Client not on the drawing"}</p>
-                <p style={{ margin: "4px 0 0", color: C.textMuted, fontSize: 12 }}>{job.reference || "No estimate ref yet"}</p>
+                <p style={{ margin: "4px 0 0", color: C.textMuted, fontSize: 12 }}>{job.reference || "No estimate ref yet"} · {job.statusCopy}</p>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 12 }}>
                   <Mini label="Versions" value={String(job.versions)} color={accent} />
                   <Mini label="Last estimate" value={formatGstMoney(job.quoted, "inc")} />

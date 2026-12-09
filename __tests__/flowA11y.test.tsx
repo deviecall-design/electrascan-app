@@ -18,6 +18,7 @@ vi.mock("../services/supabaseData", () => ({
   insertScan: vi.fn(),
   updateScan: vi.fn().mockResolvedValue({ data: null, error: null }),
   fetchRateLibrary: vi.fn().mockResolvedValue({ data: [], error: null }),
+  fetchMyMembership: async () => ({ data: null, error: null }),
 }));
 
 vi.mock("../services/workspaceSettings", () => ({

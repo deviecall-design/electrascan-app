@@ -5,7 +5,8 @@ import { Card } from "../ui/anthropic";
 import { GhostButton, PrimaryButton } from "../ui/anthropic/Button";
 import { fetchRateLibrary, type RateRow } from "../../services/supabaseData";
 import { persistQuoteFromScan, setEstimateApproval } from "../../services/persistQuote";
-import { APPROVAL_LABEL, type ApprovalStatus } from "../../lib/approvalStatus";
+import { type ApprovalStatus } from "../../lib/approvalStatus";
+import { quoteStatusFromRecord } from "../../lib/quoteStatus";
 import { downloadEstimatePDF } from "../../utils/estimatePdf";
 import { getActiveCompanyProfile } from "../../services/companyProfile";
 import { computeQuoteTotals, formatAud } from "../../lib/quoteTotals";
@@ -139,6 +140,7 @@ export default function SignOrderStep({
   const [sending, setSending] = useState(false);
   const [envelopeId, setEnvelopeId] = useState<string | null>(null);
   const [approval, setApproval] = useState<ApprovalStatus>(approvalStatus || "ready_for_approval");
+  const quoteStatus = quoteStatusFromRecord({ approval_status: approval });
   const [signError, setSignError] = useState<string | null>(null);
   const [materialsOpen, setMaterialsOpen] = useState(false);
   const [supplierEmail, setSupplierEmail] = useState("");
@@ -475,7 +477,7 @@ export default function SignOrderStep({
             Supplier email
             <input aria-label="Supplier email" type="email" value={supplierEmail} placeholder="orders@example.com.au" onChange={event => setSupplierEmail(event.target.value)} style={{ ...inputStyle, width: "100%", marginTop: 4 }} />
           </label>
-          <p style={{ fontSize: 13, color: C.textMuted }}>Approval: {APPROVAL_LABEL[approval]}. Materials request: {materialStatus}. Signature: {envelopeId ? `sent ${envelopeId}` : approval === "sent_for_signature" || approval === "approved" || approval === "materials_sent" ? APPROVAL_LABEL[approval] : "not sent"}.</p>
+          <p style={{ fontSize: 13, color: C.textMuted }}>Approval: {quoteStatus.label}. {quoteStatus.copy} Materials request: {materialStatus}. Signature: {envelopeId ? `sent ${envelopeId}` : approval === "sent_for_signature" || approval === "approved" || approval === "materials_sent" ? quoteStatus.label : "not sent"}.</p>
           {materialsOpen && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <GhostButton onClick={() => downloadMaterialsPdf({
@@ -507,7 +509,8 @@ export default function SignOrderStep({
           <div style={{ fontFamily: FONT.heading, fontSize: 32, fontWeight: 700 }}>${formatAud(totals.total, true)}</div>
           <div style={{ color: C.orange, fontWeight: 600, marginTop: 6 }}>{verifiedLabel}</div>
           <div style={{ marginTop: 8, fontSize: 14 }}>Quote {quoteRef || "not saved yet"}</div>
-          <div style={{ marginTop: 6, fontWeight: 600 }}>{APPROVAL_LABEL[approval]}</div>
+          <div style={{ marginTop: 6, fontWeight: 600 }}>{quoteStatus.label}</div>
+          <div style={{ marginTop: 4, fontSize: 13, color: C.textMuted }}>{quoteStatus.copy}</div>
         </Card>
         {quoteRef && approval !== "approved" && approval !== "materials_sent" && (
           <GhostButton onClick={() => persistApproval("approved")}>Approve / mark signed</GhostButton>

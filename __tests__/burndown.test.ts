@@ -46,6 +46,7 @@ describe("job burndown", () => {
     const schedule = paymentSchedule(10000);
     expect(schedule[0].id).toBe("deposit");
     expect(schedule.reduce((sum, row) => sum + row.pct, 0)).toBe(100);
+    expect(schedule.reduce((sum, row) => sum + row.amount, 0)).toBe(10000);
     expect(milestoneWeekIndex(0, schedule.length, 8)).toBeGreaterThanOrEqual(0);
     const warning = spendAheadWarning(60, [
       { pct: 10, status: "invoiced" },
