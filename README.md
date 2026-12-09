@@ -43,6 +43,10 @@ Set these on the Vercel project `electrascan-app` (Production and Preview) and i
 | `SUPABASE_SERVICE_ROLE_KEY` | `/api/beta/*` only. **Not** `VITE_` prefixed. | Reading and writing the Vesh rate library, scans, and quotes while login is off. |
 | `AUTH_DISABLED` | `/api/config` | Unset means the Vesh beta is on (no sign-in). Set to `false` and redeploy to require login. |
 | `ANTHROPIC_API_KEY` | `/api/detect` only. **Not** `VITE_` prefixed. | Symbol detection without putting the key in the JS bundle. |
+| `AI_GATEWAY_API_KEY` | `/api/assistant` only. **Not** `VITE_` prefixed. | Live onsite assistant through Vercel AI Gateway. Unset keeps the Ask panel hidden in production. |
+| `AI_GATEWAY_MODEL` | `/api/assistant` | Optional gateway model id. Defaults to `google/gemini-2.5-flash-lite`. |
+| `ASSISTANT_ENABLED` | `/api/config`, `/api/assistant` | `true` shows the assistant. Without a gateway key it uses the mock. `false` hides it even when a key is set. |
+| `ASSISTANT_FIXTURE` | `/api/assistant` | `1` answers from a fictional Northbridge job for local screenshots. Ignored when `VERCEL_ENV=production`. |
 | `VITE_ANTHROPIC_API_KEY` | Browser fallback | Used only when the server key is missing. Remove it once `ANTHROPIC_API_KEY` is set. |
 | `DOCUSIGN_INTEGRATION_KEY`, `DOCUSIGN_ACCOUNT_ID`, `DOCUSIGN_BASE_URI`, `DOCUSIGN_ACCESS_TOKEN` or `DOCUSIGN_PRIVATE_KEY` | DocuSign routes | Sending an envelope. Approvals still list real estimates when these are empty; Send will toast the API error. |
 | `XERO_CLIENT_ID`, `XERO_CLIENT_SECRET`, `XERO_REDIRECT_URI` | `/api/xero/*` | Xero Connect. All three are required before Connect leaves the "not connected" state. `XERO_REDIRECT_URI` must match the Xero app, usually `https://electrascan-app.vercel.app/api/xero/callback`. |
