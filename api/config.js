@@ -3,6 +3,7 @@
 // AUTH_DISABLED is read only on the server. Unset means beta on.
 
 import { isAuthDisabled } from "./_lib/authMode.js";
+import { resolveAssistantMode } from "./_lib/assistantMode.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -11,5 +12,10 @@ export default async function handler(req, res) {
     return;
   }
   res.setHeader("Cache-Control", "no-store");
-  res.status(200).json({ authDisabled: isAuthDisabled() });
+  const assistantMode = resolveAssistantMode(process.env);
+  res.status(200).json({
+    authDisabled: isAuthDisabled(),
+    assistantEnabled: assistantMode !== "off",
+    assistantMode,
+  });
 }

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import ElectraScanMark from "./ElectraScanMark";
 import CommandPalette from "./CommandPalette";
+import AskAssistant from "./AskAssistant";
 import { C, FONT, RADIUS } from "./tokens";
 import {
   getActiveCompanyProfile,
@@ -340,7 +341,9 @@ function TopBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean })
         </span>
       </button>
 
-      <div ref={notesRef} style={{ position: "relative", marginLeft: "auto" }}>
+      <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+      <AskAssistant />
+      <div ref={notesRef} style={{ position: "relative" }}>
         <button
           type="button"
           className="es-btn-ghost"
@@ -390,6 +393,7 @@ function TopBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean })
             </p>
           </div>
         )}
+      </div>
       </div>
 
       <CommandPalette

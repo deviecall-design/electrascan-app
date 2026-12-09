@@ -20,6 +20,7 @@ const devApiRoutes: Record<string, string> = {
   '/api/integrations/status': './api/integrations/status.js',
   '/api/beta/records': './api/beta/records.js',
   '/api/supplier': './api/supplier/index.js',
+  '/api/assistant': './api/assistant.ts',
 };
 
 function devApiPlugin() {
@@ -46,17 +47,38 @@ function devApiPlugin() {
           const mod = await server.ssrLoadModule(path.resolve(__dirname, file));
           const adapter = {
             statusCode: 200,
-            status(code: number) { this.statusCode = code; return this; },
+            writableFinished: false,
+            get destroyed() { return Boolean(res.destroyed); },
+            status(code: number) { this.statusCode = code; res.statusCode = code; return this; },
             setHeader(name: string, value: string) { res.setHeader(name, value); return this; },
+            setHeaders(headers: Headers) { headers.forEach((value, key) => res.setHeader(key, value)); },
+            getHeader(name: string) { return res.getHeader(name); },
+            writeHead(code: number, statusText?: string) {
+              this.statusCode = code;
+              res.statusCode = code;
+              if (statusText) res.statusMessage = statusText;
+              return this;
+            },
+            write(chunk: unknown) { return res.write(chunk); },
+            flush() { if (typeof res.flush === 'function') res.flush(); },
+            once(event: string, listener: () => void) { res.once(event, listener); return this; },
+            off(event: string, listener: () => void) { res.off(event, listener); return this; },
+            end(chunk?: unknown) {
+              this.writableFinished = true;
+              if (chunk !== undefined) res.end(chunk);
+              else res.end();
+            },
             json(body: unknown) {
               res.statusCode = this.statusCode;
               res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify(body));
+              this.writableFinished = true;
             },
             send(body: unknown) {
               res.statusCode = this.statusCode;
               if (!res.getHeader('Content-Type')) res.setHeader('Content-Type', 'application/json');
               res.end(typeof body === 'string' ? body : JSON.stringify(body));
+              this.writableFinished = true;
             },
           };
           await mod.default(req, adapter);
