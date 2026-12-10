@@ -10,11 +10,11 @@ import { buildScanWrite, type StoredDetectedItem } from "../lib/scanRecord";
 import { publicDetectionFailure } from "../lib/detectionCopy";
 import { costSplit, type RateLike } from "../lib/takeoff";
 import { linesFromDetected, variationProjectKey, type VariationLine } from "../lib/variationDiff";
-import { formatGstMoney } from "../lib/estimateTotal";
+import { formatMoney } from "../lib/money";
 import { draftInvoice, toMyobCsv, toXeroCsv } from "../lib/invoiceExport";
 import { approvalsHref } from "../lib/approvalsLink";
 import { persistQuoteFromScan } from "../services/persistQuote";
-import { formatExGst, formatSignedExGst, revisionLine, estimateVariance } from "../lib/estimateVariance";
+import { formatSignedExGst, revisionLine, estimateVariance } from "../lib/estimateVariance";
 import EstimateVariancePanel from "../components/EstimateVariance";
 import {
   VARIATION_STEPS,
@@ -370,9 +370,9 @@ function VariationDetail({
           <div style={{ color: "#334155", fontSize: 14, marginTop: 4 }}>
             {version.scan.file_name || "Plan"}
             {" · "}
-            {formatGstMoney(version.materials, "ex")} materials
+            {formatMoney(version.materials, { gst: "ex" })} materials
             {" · "}
-            {formatGstMoney(version.labour, "ex")} labour
+            {formatMoney(version.labour, { gst: "ex" })} labour
           </div>
           <p style={{ margin: "8px 0 0", color: "#334155" }}>
             {index === 0
@@ -452,7 +452,7 @@ function ContractFigures({ job }: { job: VariationJob }) {
       <dl className="variation-money">
         <div>
           <dt>Original contract</dt>
-          <dd>{original ? formatExGst(original.exGst) : "Not priced yet"}</dd>
+          <dd>{original ? formatMoney(original.exGst, { gst: "ex" }) : "Not priced yet"}</dd>
         </div>
         <div>
           <dt>This variation</dt>
@@ -460,7 +460,7 @@ function ContractFigures({ job }: { job: VariationJob }) {
         </div>
         <div>
           <dt>New contract</dt>
-          <dd>{next ? formatExGst(next.exGst) : "Not priced yet"}</dd>
+          <dd>{next ? formatMoney(next.exGst, { gst: "ex" }) : "Not priced yet"}</dd>
         </div>
       </dl>
       <p style={{ color: "#334155", fontSize: 13, marginTop: 0 }}>{caption}</p>

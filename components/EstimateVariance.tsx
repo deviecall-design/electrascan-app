@@ -1,6 +1,7 @@
 import React from "react";
 import { C, FONT } from "./desktop/tokens";
-import { formatExGst, formatSignedExGst, LINE_COST_NOTE, type EstimateVariance } from "../lib/estimateVariance";
+import { formatMoney } from "../lib/money";
+import { formatSignedExGst, LINE_COST_NOTE, type EstimateVariance } from "../lib/estimateVariance";
 
 const CHANGE_LABEL = {
   added: "Added",
@@ -31,7 +32,7 @@ export default function EstimateVariancePanel({
       <dl className="variation-money">
         <div>
           <dt>Original contract</dt>
-          <dd>{variance.originalExGst == null ? "Not priced yet" : formatExGst(variance.originalExGst)}</dd>
+          <dd>{variance.originalExGst == null ? "Not priced yet" : formatMoney(variance.originalExGst, { gst: "ex" })}</dd>
         </div>
         <div>
           <dt>Difference</dt>
@@ -39,7 +40,7 @@ export default function EstimateVariancePanel({
         </div>
         <div>
           <dt>New contract</dt>
-          <dd>{variance.nextExGst == null ? "Not priced yet" : formatExGst(variance.nextExGst)}</dd>
+          <dd>{variance.nextExGst == null ? "Not priced yet" : formatMoney(variance.nextExGst, { gst: "ex" })}</dd>
         </div>
       </dl>
       <p style={{ color: "#334155", fontSize: 13, marginTop: 0 }}>

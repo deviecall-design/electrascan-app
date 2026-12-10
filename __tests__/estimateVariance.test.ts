@@ -38,6 +38,7 @@ describe("estimate variance", () => {
     expect(roundCents(costExGst * 1.25)).toBe(145);
     expect(LINE_COST_NOTE).toBe("Line changes are at cost; the difference includes margin. All figures ex GST.");
     expect(QUOTE_SUBTOTAL_NOTE).toMatch(/still ex GST/);
+    expect(QUOTE_SUBTOTAL_NOTE).toMatch(/Lines on this quote/);
   });
 
   it("reads the original reference stored on the new estimate", () => {

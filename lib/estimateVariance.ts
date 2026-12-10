@@ -3,7 +3,7 @@
  * Line diffs reuse the takeoff comparison. Contract dollars reuse savedContract.
  */
 
-import { formatGstMoney } from "./estimateTotal";
+import { formatMoney } from "./money";
 import { linesOf, diffTakeoffLines, type TakeoffLine, type VariationLine } from "./variationDiff";
 import {
   contractItemsFromTakeoff,
@@ -17,16 +17,12 @@ export const REVISION_META = "revision_of";
 export const LINE_COST_NOTE = "Line changes are at cost; the difference includes margin. All figures ex GST.";
 
 /** Shown on the quote. GST stays on the estimate total block beneath this panel. */
-export const QUOTE_SUBTOTAL_NOTE = "The subtotal on this quote is the takeoff at cost, ex GST. The new contract includes margin, still ex GST. GST is added only on the total below.";
+export const QUOTE_SUBTOTAL_NOTE = "Lines on this quote are the takeoff at cost, ex GST. Subtotal is that plus margin, still ex GST. GST is added only on the total below.";
 
-/** One label for every variation contract figure. The saved contract’s ex-GST amount is value / 1.1. */
-export function formatExGst(amount: number): string {
-  return formatGstMoney(Math.abs(amount), "ex");
-}
-
+/** Signed ex-GST label. Positive amounts get a plus; formatMoney already marks a minus. */
 export function formatSignedExGst(amount: number): string {
-  if (amount === 0) return formatExGst(0);
-  return `${amount < 0 ? "−" : "+"}${formatExGst(amount)}`;
+  if (amount > 0) return `+${formatMoney(amount, { gst: "ex" })}`;
+  return formatMoney(amount, { gst: "ex" });
 }
 
 export function revisionLine(reference: string) {

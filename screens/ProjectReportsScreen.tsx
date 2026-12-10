@@ -21,7 +21,8 @@ import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import { draftInvoice, toMyobCsv, toXeroCsv, type DraftInvoice } from "../lib/invoiceExport";
 import { loadDefaultMargin } from "../lib/margin";
 import { milestoneAfterSave } from "../lib/progressClaim";
-import { formatQuotedValue } from "../lib/estimateMoney";
+import { clientInvoiceTotals, contractExGst, formatMoney } from "../lib/money";
+import { formatAud } from "../lib/quoteTotals";
 import QueryBanner from "../components/QueryBanner";
 import ListQueryNotice, { type ListLoad } from "../components/ListQueryNotice";
 import { cleanDocumentName } from "../lib/documentLabel";
@@ -174,7 +175,7 @@ export default function ProjectReportsScreen() {
     return () => { cancelled = true; };
   }, [projectKey, claimsAttempt]);
 
-  const contract = Number(selected?.value) || 0;
+  const contract = contractExGst(Number(selected?.value) || 0);
   const [localClaims, setLocalClaims] = useState<Record<string, Milestone[]>>({});
   const milestones = useMemo(() => {
     const saved = localClaims[projectKey];
@@ -215,7 +216,7 @@ export default function ProjectReportsScreen() {
       jobName: selected?.project_name || projectKey,
       clientName: selected?.client || "",
       description: milestone.label,
-      amountExGst: Math.round(milestone.amount / 1.1),
+      amountExGst: milestone.amount,
     });
     setInvoices(current => [...current.filter(row => row.id !== invoice.id), invoice]);
     fetch("/api/beta/records?kind=invoices", {
@@ -301,14 +302,14 @@ export default function ProjectReportsScreen() {
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 20 }}>
-        <Mini label="Contract value" value={pageLoading ? "—" : formatQuotedValue(contract)} hint={selected?.status === "review" ? "Takeoff inc GST, quote not sent" : "Quoted total inc GST"} icon={<DollarSign size={16} />} />
-        <Mini label="Materials" value={pageLoading ? "—" : formatQuotedValue(Number(selected?.subtotal) || 0)} hint={`${selected?.items ?? 0} priced lines, ex GST`} icon={<DollarSign size={16} />} />
-        <Mini label="Labour" value={pageLoading ? "—" : formatQuotedValue(Number(selected?.labour) || 0)} hint="Included in the assembly sell price" icon={<DollarSign size={16} />} />
-        <Mini label="Claimed" value={formatQuotedValue(claimedTotal)} hint="Saved claims only" icon={<CheckCircle2 size={16} />} />
+        <Mini label="Contract value" value={pageLoading ? "—" : formatMoney(contract, { gst: "ex" })} hint={selected?.status === "review" ? "Takeoff ex GST, quote not sent" : "Quoted contract ex GST"} icon={<DollarSign size={16} />} />
+        <Mini label="Materials" value={pageLoading ? "—" : formatMoney(Number(selected?.subtotal) || 0, { gst: "ex" })} hint={`${selected?.items ?? 0} priced lines, ex GST`} icon={<DollarSign size={16} />} />
+        <Mini label="Labour" value={pageLoading ? "—" : formatMoney(Number(selected?.labour) || 0, { gst: "ex" })} hint="Included in the assembly sell price, ex GST" icon={<DollarSign size={16} />} />
+        <Mini label="Claimed" value={formatMoney(claimedTotal, { gst: "ex" })} hint="Saved claims, ex GST" icon={<CheckCircle2 size={16} />} />
         <Mini
           label={fromQuote ? "Quoted margin" : "Takeoff markup"}
-          value={pageLoading ? "—" : formatQuotedValue(marginDollars)}
-          hint={fromQuote ? `${marginPct}% from the estimate` : `${marginPct}% on materials, quote not saved`}
+          value={pageLoading ? "—" : formatMoney(marginDollars, { gst: "ex" })}
+          hint={fromQuote ? `${marginPct}% from the estimate, ex GST` : `${marginPct}% on materials, quote not saved, ex GST`}
           icon={<Target size={16} />}
         />
         <Mini label="Status" value={selected ? quoteStatusFromRecord(selected).label : "—"} hint={selected ? quoteStatusFromRecord(selected).copy : "Estimate status"} icon={<Clock size={16} />} />
@@ -336,7 +337,7 @@ export default function ProjectReportsScreen() {
               <div style={{ fontWeight: 600 }}>{milestone.label}</div>
               <div style={{ fontSize: 13, color: C.textMuted }}>{milestone.description} · {milestone.pct}%</div>
             </div>
-            <div style={{ fontFamily: FONT.mono, fontWeight: 600 }}>{formatQuotedValue(milestone.amount)}</div>
+            <div style={{ fontFamily: FONT.mono, fontWeight: 600 }}>{formatMoney(milestone.amount, { gst: "ex" })}</div>
             <div style={{ width: 120, fontSize: 13, color: C.textMuted }}>
               {milestone.status === "pending" ? "Pending" : milestone.status === "received" ? "Received" : `Draft ${milestone.invRef || ""}`}
             </div>
@@ -357,7 +358,7 @@ export default function ProjectReportsScreen() {
           </p>
           {invoices.map(invoice => (
             <div key={invoice.id} style={{ padding: "8px 0", borderTop: `1px solid ${C.border}` }}>
-              {invoice.jobName} · {invoice.sourceRef} · {formatQuotedValue(invoice.amount)} ex GST · draft
+              <ClientInvoice invoice={invoice} />
             </div>
           ))}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
@@ -381,10 +382,10 @@ export default function ProjectReportsScreen() {
             <span>
               <span style={{ fontWeight: 600 }}>{line.description}</span>
               <span style={{ display: "block", color: C.textMuted, fontSize: 13 }}>
-                {line.qty} × {formatQuotedValue(line.unitPrice)} materials · {formatQuotedValue(line.labourUnit ?? 0)} labour each
+                {line.qty} × {formatMoney(line.unitPrice, { gst: "ex" })} materials · {formatMoney(line.labourUnit ?? 0, { gst: "ex" })} labour each
               </span>
             </span>
-            <span style={{ fontFamily: FONT.mono, fontWeight: 600 }}>{formatQuotedValue(line.qty * line.unitPrice)}</span>
+            <span style={{ fontFamily: FONT.mono, fontWeight: 600 }}>{formatMoney(line.qty * line.unitPrice, { gst: "ex" })}</span>
           </div>
         ))}
       </Card>
@@ -393,6 +394,27 @@ export default function ProjectReportsScreen() {
         <AccountingConnect />
       </div>
       <Footer />
+    </div>
+  );
+}
+
+function ClientInvoice({ invoice }: { invoice: DraftInvoice }) {
+  const tax = clientInvoiceTotals(invoice.amount);
+  return (
+    <div>
+      <div>{invoice.jobName} · {invoice.sourceRef} · draft</div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 6 }}>
+        <span>Subtotal ex GST</span>
+        <span style={{ fontFamily: FONT.mono }}>{formatMoney(tax.exGst, { gst: "ex" })}</span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+        <span>GST (10%)</span>
+        <span style={{ fontFamily: FONT.mono }}>${formatAud(tax.gst)}</span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontWeight: 700 }}>
+        <span>Total inc GST</span>
+        <span style={{ fontFamily: FONT.mono }}>{formatMoney(tax.incGst, { gst: "inc" })}</span>
+      </div>
     </div>
   );
 }

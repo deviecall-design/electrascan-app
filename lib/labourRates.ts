@@ -189,13 +189,12 @@ export function labourForItem(
 export function labourNote(lines: LabourLine[]): string {
   return lines
     .map(line => {
-      const inc = incGst(line.rate).toFixed(2);
       const ex = line.rate.toFixed(2);
       if (!isHourlyCharge(line.chargeType)) {
         const kind = line.chargeType === "callout" ? "call-out" : "minimum charge";
-        return `${line.roleName} ${kind} $${ex} ex GST ($${inc} inc GST)`;
+        return `${line.roleName} ${kind} $${ex} ex GST`;
       }
-      return `${line.hours} h × ${line.roleName}${line.multiplier !== 1 ? ` × ${line.multiplier}` : ""} @ $${ex}/h ex GST ($${inc} inc GST)`;
+      return `${line.hours} h × ${line.roleName}${line.multiplier !== 1 ? ` × ${line.multiplier}` : ""} @ $${ex}/h ex GST`;
     })
     .join(" · ");
 }

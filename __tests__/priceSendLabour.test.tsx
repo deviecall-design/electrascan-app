@@ -102,13 +102,13 @@ describe("Price & send labour breakdown", () => {
     );
 
     await user.click(await screen.findByRole("button", { name: "Price & send" }));
-    expect(await screen.findByText("Labour $630.00")).toBeInTheDocument();
-    expect(screen.getByText("Materials $570.00")).toBeInTheDocument();
+    expect(await screen.findByText("Labour $630.00 ex GST")).toBeInTheDocument();
+    expect(screen.getByText("Materials $570.00 ex GST")).toBeInTheDocument();
     expect(screen.getByText("Labour by role")).toBeInTheDocument();
     expect(screen.getAllByText("EST-2611-0003").length).toBeGreaterThan(0);
-    expect(screen.getByText("$1,650.00")).toBeInTheDocument();
-    expect(screen.queryByText("Labour $0.00")).not.toBeInTheDocument();
-    expect(screen.queryByText("Materials $1,200.00")).not.toBeInTheDocument();
+    expect(screen.getByText("$1,650.00 inc GST")).toBeInTheDocument();
+    expect(screen.queryByText("Labour $0.00 ex GST")).not.toBeInTheDocument();
+    expect(screen.queryByText("Materials $1,200.00 ex GST")).not.toBeInTheDocument();
   });
 
   it("shows the saved approval on Price and send instead of Draft", async () => {
@@ -137,5 +137,7 @@ describe("Price & send labour breakdown", () => {
     expect(screen.getByText("This quote is approved.")).toBeInTheDocument();
     expect(screen.queryByText("Draft", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByText(/awaiting review/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText("$28,917.50 ex GST").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$31,809.25 inc GST")).toHaveLength(1);
   });
 });

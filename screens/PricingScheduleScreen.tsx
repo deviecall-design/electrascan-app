@@ -14,6 +14,7 @@ import { PrimaryButton, GhostButton } from "../components/ui/anthropic/Button";
 import useSupabaseQuery from "../hooks/useSupabaseQuery";
 import { fetchRateLibrary, upsertRate, deleteRate, type RateRow } from "../services/supabaseData";
 import { authIsDisabled } from "../lib/authMode";
+import { formatMoney } from "../lib/money";
 import { useToast } from "../contexts/ToastContext";
 
 // ─── Rate library data ──────────────────────────────────────────────────
@@ -326,8 +327,8 @@ export default function PricingScheduleScreen() {
         }}
       >
         <MiniStat label="Total items" v={String(totalItems)} />
-        <MiniStat label="Avg rate" v={`$${avgRate}`} tint={C.blue} />
-        <MiniStat label="Highest item" v={`$${maxRate.toLocaleString()}`} tint={C.amber} />
+        <MiniStat label="Avg rate" v={formatMoney(avgRate, { gst: "ex" })} tint={C.blue} />
+        <MiniStat label="Highest item" v={formatMoney(maxRate, { gst: "ex" })} tint={C.amber} />
         <MiniStat label="Categories" v={String(allCategories.length - 1)} tint={C.green} />
       </div>
 
@@ -402,9 +403,9 @@ export default function PricingScheduleScreen() {
               <Th>Description</Th>
               <Th>Category</Th>
               <Th>Unit</Th>
-              <Th align="right">Material</Th>
-              <Th align="right">Labour</Th>
-              <Th align="right">Total</Th>
+              <Th align="right">Material ex GST</Th>
+              <Th align="right">Labour ex GST</Th>
+              <Th align="right">Total ex GST</Th>
               <Th width={64} />
             </tr>
           </thead>
@@ -442,13 +443,13 @@ export default function PricingScheduleScreen() {
                   <span style={{ fontFamily: FONT.mono, fontSize: 12 }}>{r.unit}</span>
                 </Td>
                 <Td align="right" mono label="Material">
-                  ${r.rate}
+                  {formatMoney(r.rate, { gst: "ex" })}
                 </Td>
                 <Td align="right" mono label="Labour">
-                  ${r.labour}
+                  {formatMoney(r.labour, { gst: "ex" })}
                 </Td>
                 <Td align="right" mono label="Total">
-                  <B>${r.rate + r.labour}</B>
+                  <B>{formatMoney(r.rate + r.labour, { gst: "ex" })}</B>
                 </Td>
                 <Td>
                   <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
@@ -693,7 +694,7 @@ export default function PricingScheduleScreen() {
                     marginBottom: 5,
                   }}
                 >
-                  Material ($)
+                  Material ex GST ($)
                 </label>
                 <input
                   type="number"
@@ -718,7 +719,7 @@ export default function PricingScheduleScreen() {
                     marginBottom: 5,
                   }}
                 >
-                  Labour ($)
+                  Labour ex GST ($)
                 </label>
                 <input
                   type="number"
@@ -745,7 +746,7 @@ export default function PricingScheduleScreen() {
             >
               Total:{" "}
               <span style={{ color: C.text, fontWeight: 600 }}>
-                ${(Number(formValues.rate) || 0) + (Number(formValues.labour) || 0)}
+                {formatMoney((Number(formValues.rate) || 0) + (Number(formValues.labour) || 0), { gst: "ex" })}
               </span>
             </div>
 

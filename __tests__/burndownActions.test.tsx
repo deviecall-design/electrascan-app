@@ -197,12 +197,9 @@ describe("project report actions", () => {
     renderJob();
     await screen.findByText(/latest quote/);
 
-    await user.click(screen.getByRole("button", { name: "Show inc GST" }));
-    expect(screen.getByRole("button", { name: "Show ex GST" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Amounts are now shown including GST.")).toBeInTheDocument();
-    expect(screen.getAllByText(/inc GST/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: "Show ex GST" }));
-    expect(screen.getByRole("button", { name: "Show inc GST" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show inc GST" })).not.toBeInTheDocument();
+    expect(screen.getByText(/All amounts on this report are ex GST/)).toBeInTheDocument();
+    expect(screen.queryByText(/including GST/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Milestones" }));
     expect(screen.getByRole("heading", { name: "Milestones" })).toBeInTheDocument();

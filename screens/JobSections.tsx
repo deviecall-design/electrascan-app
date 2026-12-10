@@ -2,8 +2,7 @@ import React from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { C, FONT } from "../components/desktop/tokens";
 import { Card } from "../components/ui/anthropic";
-import { formatAud } from "../lib/quoteTotals";
-import { formatGstMoney } from "../lib/estimateTotal";
+import { formatMoney } from "../lib/money";
 import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import { paymentSchedule } from "../lib/burndown";
 import { readScopeFromEstimate } from "../lib/scopeOfWorks";
@@ -20,7 +19,7 @@ export function JobEstimateTab() {
     <Card style={{ padding: 18 }}>
       <h2 style={{ marginTop: 0, fontFamily: FONT.heading }}>Estimate</h2>
       <p style={{ color: C.textMuted }}>
-        {job.reference || "No estimate saved yet"} · {job.margin}% margin · {formatGstMoney(job.contract, "inc")}
+        {job.reference || "No estimate saved yet"} · {job.margin}% margin · {formatMoney(job.contractExGst, { gst: "ex" })}
       </p>
       <p>{quoteStatusFromRecord(job.approval ? { approval_status: job.approval } : null).copy}</p>
       {job.scanId ? (
@@ -50,18 +49,18 @@ export function JobScopeTab() {
 
 export function JobMilestonesTab() {
   const job = useJob();
-  const rows = paymentSchedule(job.contract);
+  const rows = paymentSchedule(job.contractExGst);
   return (
     <Card style={{ padding: 18 }}>
       <h2 style={{ marginTop: 0, fontFamily: FONT.heading }}>Milestones</h2>
-      <p style={{ color: C.textMuted }}>Planned shares of the ${formatAud(job.contract)} contract. Claims are raised from Milestones.</p>
+      <p style={{ color: C.textMuted }}>Planned shares of the {formatMoney(job.contractExGst, { gst: "ex" })} contract. Claims are raised from Milestones.</p>
       {rows.map(row => (
         <div key={row.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "12px 0", borderTop: `1px solid ${C.border}` }}>
           <div>
             <div style={{ fontWeight: 700 }}>{row.label}</div>
             <div style={{ fontSize: 13, color: C.textMuted }}>{row.description}</div>
           </div>
-          <div style={{ fontFamily: FONT.mono, fontWeight: 700 }}>${formatAud(row.amount)} · {row.pct}%</div>
+          <div style={{ fontFamily: FONT.mono, fontWeight: 700 }}>{formatMoney(row.amount, { gst: "ex" })} · {row.pct}%</div>
         </div>
       ))}
       <p><Link to="../burndown?tab=milestones">Open milestone claims</Link></p>

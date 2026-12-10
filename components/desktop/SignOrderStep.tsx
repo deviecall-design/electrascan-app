@@ -9,7 +9,8 @@ import { type ApprovalStatus } from "../../lib/approvalStatus";
 import { quoteStatusFromRecord } from "../../lib/quoteStatus";
 import { downloadEstimatePDF, estimatePdfBase64 } from "../../utils/estimatePdf";
 import { getActiveCompanyProfile } from "../../services/companyProfile";
-import { computeQuoteTotals, formatAud, roundCents } from "../../lib/quoteTotals";
+import { computeQuoteTotals, roundCents } from "../../lib/quoteTotals";
+import { formatMoney } from "../../lib/money";
 import { savedContract } from "../../lib/savedContract";
 import { clampMargin } from "../../lib/margin";
 import {
@@ -239,10 +240,12 @@ export default function SignOrderStep({
     locked: signed,
   });
   const useFrozen = signed && frozen.incGst > 0;
-  const shownInc = useFrozen ? frozen.incGst : totals.total;
+  const shownEx = useFrozen ? frozen.exGst : roundCents(totals.subtotal + totals.marginAmount);
+  const shownGst = useFrozen ? roundCents(frozen.incGst - frozen.exGst) : totals.gst;
+  const shownTotal = useFrozen ? frozen.incGst : totals.total;
   const linesMoved = useFrozen && roundCents(totals.total) !== roundCents(frozen.incGst);
   const fixedNote = linesMoved
-    ? `Approved total is fixed at $${formatAud(frozen.incGst)}; takeoff lines have changed since approval.`
+    ? `Approved contract is fixed at ${formatMoney(frozen.exGst, { gst: "ex" })}. Takeoff lines have changed since approval.`
     : null;
   const verified = verifiedPercent(items);
   const verifiedLabel = formatVerified(items);
@@ -438,14 +441,14 @@ export default function SignOrderStep({
             <section key={group.category} style={{ marginTop: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}>
                 <span>{group.category}</span>
-                <span style={{ fontFamily: FONT.mono }}>{formatAud(group.materials + group.labour, true)}</span>
+                <span style={{ fontFamily: FONT.mono }}>{formatMoney(group.materials + group.labour, { gst: "ex" })}</span>
               </div>
               {group.lines.map(line => (
                 <div key={`${line.description}-${line.materialUnit}-${line.labourUnit}`} className="es-sign-line" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) repeat(3, minmax(72px, auto))", gap: 8, padding: "10px 0", borderTop: `1px solid ${C.border}`, fontSize: 14 }}>
                   <span>{line.description}{line.labourNote ? <span style={{ display: "block", color: C.textMuted, fontSize: 12 }}>{line.labourNote}</span> : null}</span>
                   <span style={{ fontFamily: FONT.mono }}>{line.qty}</span>
-                  <span style={{ fontFamily: FONT.mono }}>Labour {formatAud(line.qty * line.labourUnit, true)}</span>
-                  <span style={{ fontFamily: FONT.mono }}>Materials {formatAud(line.qty * line.materialUnit, true)}</span>
+                  <span style={{ fontFamily: FONT.mono }}>Labour {formatMoney(line.qty * line.labourUnit, { gst: "ex" })}</span>
+                  <span style={{ fontFamily: FONT.mono }}>Materials {formatMoney(line.qty * line.materialUnit, { gst: "ex" })}</span>
                 </div>
               ))}
             </section>
@@ -453,9 +456,14 @@ export default function SignOrderStep({
           {groups.length === 0 && <p style={{ color: C.textMuted }}>This scan has no priced lines yet.</p>}
           <ScopePreview scope={scope} />
           <div style={{ marginTop: 16, borderTop: `2px solid ${C.text}`, paddingTop: 10 }}>
-            <Money label="Materials" value={materialsSub} />
-            <Money label="Labour" value={labourSub} />
-            <Money label="Subtotal ex GST" value={totals.subtotal} />
+            {!useFrozen && (
+              <>
+                <Money label="Materials" value={materialsSub} />
+                <Money label="Labour" value={labourSub} />
+                <Money label={`Margin (${totals.marginPct}%)`} value={totals.marginAmount} />
+              </>
+            )}
+            <Money label="Subtotal ex GST" value={shownEx} />
             <label style={{ display: "block", marginTop: 8, fontSize: 13, color: C.textMuted }}>
               Quote margin %
               <input
@@ -472,9 +480,8 @@ export default function SignOrderStep({
                 This quote keeps the {totals.marginPct}% margin it was saved with.
               </p>
             )}
-            <Money label={`Margin (${totals.marginPct}%)`} value={totals.marginAmount} />
-            <Money label={`GST (${totals.gstRatePct}%)`} value={totals.gst} />
-            <Money label="Total inc GST" value={totals.total} strong />
+            <Money label={`GST (${useFrozen ? 10 : totals.gstRatePct}%)`} value={shownGst} plain />
+            <Money label="Total inc GST" value={shownTotal} basis="inc" strong />
             {fixedNote && <p style={{ margin: "8px 0 0", fontSize: 13, color: C.text }}>{fixedNote}</p>}
           </div>
         </Card>
@@ -492,12 +499,12 @@ export default function SignOrderStep({
           <p style={{ margin: "0 0 12px", color: C.textMuted, fontSize: 14 }}>
             Products and quantities only. The quote price is the assembly sell, or the rate code when the line has one. Nothing is emailed until you send it. The supplier link prices this request only.
           </p>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>Estimated materials {formatAud(materialLines.reduce((sum, line, index) => sum + line.qty * materialUnitAt(index), 0), true)}</div>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Estimated materials {formatMoney(materialLines.reduce((sum, line, index) => sum + line.qty * materialUnitAt(index), 0), { gst: "ex" })}</div>
           {materialLines.map((line, index) => (
             <div key={`${line.product}-${index}`} className="es-sign-line" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.2fr) 88px minmax(100px, 1fr) minmax(100px, 1fr)", gap: 8, padding: "8px 0", borderTop: `1px solid ${C.border}` }}>
               <span>
                 {line.product}
-                <span style={{ display: "block", color: C.textMuted, fontSize: 12 }}>{formatAud(materialUnitAt(index) * line.qty, true)}</span>
+                <span style={{ display: "block", color: C.textMuted, fontSize: 12 }}>{formatMoney(materialUnitAt(index) * line.qty, { gst: "ex" })}</span>
               </span>
               <input aria-label={`Quantity for ${line.product}`} inputMode="numeric" value={line.qty} onChange={event => updateMaterial(index, { qty: Number(event.target.value) || 0 })} style={inputStyle} />
               <input aria-label={`Brand for ${line.product}`} value={line.brand} placeholder="Brand" onChange={event => updateMaterial(index, { brand: event.target.value })} style={inputStyle} />
@@ -542,8 +549,8 @@ export default function SignOrderStep({
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <Card style={{ padding: 18, color: C.text }}>
-          <div style={{ fontSize: 13, color: C.text }}>Total inc GST</div>
-          <div style={{ fontFamily: FONT.heading, fontSize: 32, fontWeight: 800, color: C.text, opacity: 1 }}>${formatAud(shownInc, !useFrozen)}</div>
+          <div style={{ fontSize: 13, color: C.text }}>Subtotal ex GST</div>
+          <div style={{ fontFamily: FONT.heading, fontSize: 32, fontWeight: 800, color: C.text, opacity: 1 }}>{formatMoney(shownEx, { gst: "ex" })}</div>
           {fixedNote && <p style={{ margin: "8px 0 0", fontSize: 13, color: C.text }}>{fixedNote}</p>}
           <div style={{ color: C.orange, fontWeight: 700, marginTop: 6, opacity: 1 }}>{verifiedLabel}</div>
           <div style={{ marginTop: 8, fontSize: 14, color: C.text }}>Quote {quoteRef || "not saved yet"}</div>
@@ -637,11 +644,12 @@ function downloadCsv(lines: MaterialLine[], jobName: string, siteAddress: string
   URL.revokeObjectURL(url);
 }
 
-function Money({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
+function Money({ label, value, basis = "ex", plain, strong }: { label: string; value: number; basis?: "ex" | "inc"; plain?: boolean; strong?: boolean }) {
+  const text = plain ? `$${value.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : formatMoney(value, { gst: basis });
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontWeight: strong ? 700 : 500 }}>
+    <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontWeight: strong ? 700 : 500, color: C.text }}>
       <span>{label}</span>
-      <span style={{ fontFamily: FONT.mono }}>${formatAud(value, true)}</span>
+      <span style={{ fontFamily: FONT.mono }}>{text}</span>
     </div>
   );
 }

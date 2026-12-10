@@ -9,13 +9,14 @@ import { claimWriteContext, fetchEstimates, fetchMilestoneClaimsForProject, fetc
 import { progressClaimInsert } from "../lib/milestoneClaimWrite";
 import { loadAssemblies, loadLabourRate } from "../lib/assemblies";
 import { takeoffLabourBudget } from "../lib/quoteSource";
-import { defaultHourlyRole, fetchLabourCard, incGst, loadLabourCard, type LabourRole } from "../lib/labourRates";
+import { defaultHourlyRole, fetchLabourCard, loadLabourCard, type LabourRole } from "../lib/labourRates";
 import { buildLedger, categoryOverrun, claimCountsTowardTotal, ledgerRows, PACE_BAD, PACE_COLOR, PACE_GOOD, PACE_LABEL, priceTimesheet, remainingAt, weekHours, type CostKind, type LedgerCost } from "../lib/jobLedger";
 
 const LedgerChart = lazy(() => import("../components/desktop/LedgerChart"));
 import { readDetectedItems } from "../lib/scanRecord";
 import { resolveJobTarget } from "../lib/jobLink";
-import { contractIsFrozen, formatGstMoney, quoteContract } from "../lib/estimateTotal";
+import { contractIsFrozen, quoteContract } from "../lib/estimateTotal";
+import { formatMoney } from "../lib/money";
 import { savedContract } from "../lib/savedContract";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { approvalFromRow, contractBanner } from "../lib/approvalStatus";
@@ -54,7 +55,6 @@ export default function JobBurndownScreen() {
   const [draftError, setDraftError] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
   const milestonesRef = useRef<HTMLDivElement>(null);
-  const [gstMode, setGstMode] = useState<"ex" | "inc">("ex");
   const [openWeek, setOpenWeek] = useState<string | null>(null);
   const requestedTab = searchParams.get("tab");
   const [tab, setTab] = useState<"overview" | "burndown" | "hours" | "milestones" | "overruns" | "accounting">(
@@ -247,7 +247,7 @@ export default function JobBurndownScreen() {
     costs: [...legacyCosts, ...costs],
     claims: claimEvents.filter(row => row.amount > 0 && row.date),
   });
-  const show = (amountEx: number) => formatGstMoney(gstMode === "inc" ? incGst(amountEx) : amountEx, gstMode);
+  const show = (amountEx: number) => formatMoney(amountEx, { gst: "ex" });
   const asOf = today();
   const forecastRemaining = roundCents(job.contractExGst - ledger.summary.forecastAtCompletion);
   const labourSpent = roundCents(ledger.weeks.reduce((sum, week) => sum + week.labour, 0));
@@ -303,7 +303,7 @@ export default function JobBurndownScreen() {
   const progressReceived = roundCents(progressRows.filter(row => row.status === "received" && row.id !== "deposit").reduce((sum, row) => sum + row.amount, 0));
   const milestoneMarks = claimEvents.map(row => ({
     label: row.label,
-    amount: gstMode === "inc" ? incGst(row.amount) : row.amount,
+    amount: row.amount,
     status: REPORT_STATUS_LABEL[reportRows.find(item => item.id === row.id)?.status || "pending"],
     weekIndex: Math.max(0, ledger.weeks.findIndex(week => week.start === row.date)),
   }));
@@ -491,14 +491,6 @@ export default function JobBurndownScreen() {
     setActionNote("Milestones are open. Submit a claim on any stage that says Ready to Claim. The claim stays on this job after a reload.");
   }
 
-  function toggleGst() {
-    setGstMode(current => {
-      const next = current === "ex" ? "inc" : "ex";
-      setActionNote(next === "inc" ? "Amounts are now shown including GST." : "Amounts are now shown excluding GST.");
-      return next;
-    });
-  }
-
   return (
     <div className="anim-in">
       <QueryBanner loading={loading || estimatesLoading} error={error} noun="the job" />
@@ -521,7 +513,7 @@ export default function JobBurndownScreen() {
       </div>
       <p role="status" style={{ color: C.ink, background: job.approved ? C.greenSoft : C.amberSoft, borderRadius: 12, padding: "12px 14px" }}>
         {job.approved && job.contractBasis === "saved"
-          ? `Approved contract. Saved contract ${formatGstMoney(job.contract, "inc")}. Costs reduce what is left of that price.`
+          ? `Approved contract. Saved contract ${formatMoney(job.contractExGst, { gst: "ex" })}. Costs reduce what is left of that price.`
           : contractBanner(job.approval)}
       </p>
       {migrationNote && <p style={{ color: C.amber }}>{migrationNote}</p>}
@@ -531,15 +523,13 @@ export default function JobBurndownScreen() {
       <ListQueryNotice listKey="invoices" status={listState.invoices} noun="draft invoices" emptyText="No draft invoices yet." showEmpty={tab === "overview"} onRetry={() => setListAttempt(n => n + 1)} />
       <ListQueryNotice listKey="claims" status={listState.claims} noun="milestone claims" emptyText="No milestone claims yet." showEmpty={tab === "overview" || tab === "milestones"} onRetry={() => setListAttempt(n => n + 1)} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0" }}>
-          <button type="button" aria-pressed={gstMode === "inc"} onClick={toggleGst} style={burndownTab}>
-          {gstMode === "ex" ? "Show inc GST" : "Show ex GST"}
-        </button>
         <button type="button" onClick={() => openDrawer("timesheet")} style={quietBtn}>Add timesheet</button>
         <button type="button" onClick={() => openDrawer("supplier")} style={quietBtn}>Add supplier invoice</button>
         <button type="button" onClick={() => openDrawer("other")} style={quietBtn}>Add other cost</button>
         <button type="button" aria-pressed={tab === "milestones"} onClick={openMilestones} style={{ ...quietBtn, ...(tab === "milestones" ? { background: C.ink, color: "#fff", border: `1px solid ${C.ink}` } : {}) }}>Milestones</button>
         <button type="button" onClick={() => void exportLedger()} style={quietBtn}>Export Excel</button>
       </div>
+      <p style={{ margin: "0 0 12px", color: C.textMuted, fontSize: 13 }}>All amounts on this report are ex GST. GST is added on the estimate total, not on job costs.</p>
       <form onSubmit={saveDates} style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
         <label style={labelStyle}>Start<input aria-label="Job start" type="date" value={schedule.start} onChange={event => setSchedule(current => ({ ...current, start: event.target.value }))} style={fieldStyle} /></label>
         <label style={labelStyle}>End<input aria-label="Job end" type="date" value={schedule.end} onChange={event => setSchedule(current => ({ ...current, end: event.target.value }))} style={fieldStyle} /></label>
@@ -624,10 +614,7 @@ export default function JobBurndownScreen() {
                 weeks={ledger.weeks}
                 milestones={milestoneMarks}
                 format={amount => show(amount)}
-                axis={amount => {
-                  const shown = gstMode === "inc" ? incGst(amount) : amount;
-                  return shown >= 1000 ? `$${Math.round(shown / 1000)}k` : `$${formatAud(shown)}`;
-                }}
+                axis={amount => (amount >= 1000 ? `$${Math.round(amount / 1000)}k` : `$${formatAud(amount)}`)}
                 baseline={job.contractExGst}
                 today={asOf}
                 forecastRemaining={forecastRemaining}

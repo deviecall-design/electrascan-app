@@ -69,12 +69,14 @@ describe("Sign and order contract", () => {
     downloadEstimatePDF.mockClear();
     renderStep("approved", "EST-2611-0003");
 
-    const total = await screen.findByText("$31,809.25");
-    expect(total).toHaveStyle({ color: "rgb(15, 23, 42)", opacity: "1" });
-    expect(total.closest(".anim-in")).toBeNull();
+    const hero = (await screen.findAllByText("$28,917.50 ex GST")).find(node => (node as HTMLElement).style.fontSize === "32px");
+    expect(hero).toBeTruthy();
+    expect(hero).toHaveStyle({ color: "rgb(15, 23, 42)", opacity: "1" });
+    expect(hero?.closest(".anim-in")).toBeNull();
+    expect(screen.getAllByText("$31,809.25 inc GST")).toHaveLength(1);
     expect(screen.getByText("Approved")).toHaveStyle({ backgroundColor: "rgb(236, 253, 245)", color: "rgb(6, 95, 70)" });
     expect(screen.getAllByText("Takeoff 100% verified")[0]).toHaveStyle({ color: "rgb(31, 86, 230)", opacity: "1" });
-    expect(screen.getAllByText("Approved total is fixed at $31,809.25; takeoff lines have changed since approval.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Approved contract is fixed at $28,917.50 ex GST. Takeoff lines have changed since approval.").length).toBeGreaterThan(0);
     expect(screen.getByText("This quote is approved.")).toHaveStyle({ color: "rgb(15, 23, 42)" });
     expect(screen.queryByRole("button", { name: "Send for signature" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Signer name")).not.toBeInTheDocument();
@@ -91,10 +93,11 @@ describe("Sign and order contract", () => {
   it("keeps live pricing and Send for signature on a draft quote", async () => {
     renderStep("ready_for_approval", "EST-DRAFT-0001");
 
-    expect(await screen.findByText(/Labour 135/)).toBeInTheDocument();
-    expect(screen.getAllByText("$474").length).toBeGreaterThan(0);
-    expect(screen.queryByText("$31,809.25")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Approved total is fixed/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Labour \$135\.00 ex GST/)).toBeInTheDocument();
+    expect(screen.getAllByText("$431.25 ex GST").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$474.38 inc GST")).toHaveLength(1);
+    expect(screen.queryByText("$31,809.25 inc GST")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Approved contract is fixed/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send for signature" })).toBeEnabled();
     expect(screen.getByLabelText("Signer name")).toBeInTheDocument();
     expect(screen.getByLabelText("Signer email")).toBeInTheDocument();
