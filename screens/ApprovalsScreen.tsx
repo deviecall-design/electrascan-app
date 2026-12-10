@@ -172,7 +172,7 @@ export default function ApprovalsScreen() {
           {heroStatus === "approved" || heroStatus === "materials_sent" ? null : (
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" onClick={() => void setHeroApproval("approved", `${heroRef} approved`)} style={{ ...actionBtn, background: "#10B981" }}>Approve</button>
-              <button type="button" onClick={() => void setHeroApproval("ready_for_approval", `${heroRef} returned`)} style={{ ...actionBtn, background: "#EF4444" }}>Return</button>
+              <button type="button" onClick={() => void setHeroApproval("returned", `${heroRef} returned`)} style={{ ...actionBtn, background: "#EF4444" }}>Return</button>
             </div>
           )}
         </div>

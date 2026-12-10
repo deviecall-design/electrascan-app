@@ -93,6 +93,9 @@ import SourcePlanPreview from "../components/SourcePlanPreview";
 import { ariesMarginSuggestion } from "../lib/ariesSuggestion";
 import { lineTotal as qtyRateTotal } from "../lib/quoteTotals";
 import { estimateTotal } from "../lib/estimateTotal";
+import { linesOf } from "../lib/variationDiff";
+import { QUOTE_SUBTOTAL_NOTE, revisionReference, varianceFromEstimates } from "../lib/estimateVariance";
+import EstimateVariancePanel from "../components/EstimateVariance";
 import { formatMoney } from "../lib/money";
 import { bindOpenedEstimate } from "../lib/quotePanel";
 import { quoteStatusFromRecord } from "../lib/quoteStatus";
@@ -493,7 +496,7 @@ export default function ScanDetailScreen() {
           planLabel={planLabel}
           scanId={id}
           boundReference={searchParams.get("estimate") || liveScan?.estimate_ref || null}
-          estimates={labelEstimates as Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; approval_status?: string | null; status?: string | null }>}
+          estimates={labelEstimates as Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; approval_status?: string | null; status?: string | null; line_items?: unknown }>}
           minVerifiedPct={minVerifiedPct}
           onSaved={ref => {
             setSavedRef(ref);
@@ -1430,7 +1433,7 @@ function StepQuote({
   planLabel?: string;
   scanId?: string;
   boundReference?: string | null;
-  estimates?: Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; approval_status?: string | null; status?: string | null }>;
+  estimates?: Array<{ id?: string; reference?: string | null; ref?: string | null; margin_pct?: number | null; subtotal?: number | null; value?: number | null; approval_status?: string | null; status?: string | null; line_items?: unknown }>;
   minVerifiedPct?: number | null;
   onSaved?: (reference: string) => void;
 }) {
@@ -1722,6 +1725,14 @@ function StepQuote({
     setExcelPreview(null);
   }
 
+  const revisionOf = revisionReference(openedQuote?.line_items);
+  const originalEstimate = revisionOf
+    ? estimates.find(row => row.reference === revisionOf || row.ref === revisionOf) ?? null
+    : null;
+  const variance = originalEstimate && openedQuote
+    ? varianceFromEstimates(originalEstimate, { ...openedQuote, line_items: openedQuote.line_items ?? linesOf(openedQuote) })
+    : null;
+
   const quoteStatus = openedQuote
     ? quoteStatusFromRecord(openedQuote)
     : quoteStatusFromRecord(saveMessage ? { approval_status: "ready_for_approval" } : null);
@@ -1739,6 +1750,7 @@ function StepQuote({
         This contract is fixed at {formatMoney(quoted.contractExGst, { gst: "ex" })}. Takeoff changes after it was sent or approved do not move it. GST is added on the total below.
       </p>
     )}
+    {variance && <EstimateVariancePanel variance={variance} aside={QUOTE_SUBTOTAL_NOTE} />}
     <EstimateBoard
       companyName={company.name}
       licence={company.licence}

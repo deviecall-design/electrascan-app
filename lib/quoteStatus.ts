@@ -41,6 +41,11 @@ const STATUSES: Record<QuoteStatusState, QuoteStatus> = {
     label: "Materials sent",
     copy: "Materials have been sent on this approved quote.",
   },
+  returned: {
+    state: "returned",
+    label: "Returned",
+    copy: "Returned. Create a new estimate against the original. This is internal to Vesh.",
+  },
 };
 
 const KNOWN_ESTIMATE_STATUS = new Set(["draft", "sent", "viewed", "approved", "rejected", "lost"]);
@@ -62,5 +67,6 @@ export function quoteStatusHeadline(status: QuoteStatus, reference: string, clie
   if (status.state === "approved") return `${ref} is approved for ${who}.`;
   if (status.state === "materials_sent") return `${ref} is approved and materials have been sent for ${who}.`;
   if (status.state === "unsaved") return `${ref} is still a draft.`;
+  if (status.state === "returned") return `Returned: create a new estimate against ${ref}.`;
   return `${ref} is awaiting review by ${who}.`;
 }
