@@ -45,8 +45,8 @@ describe("Sign and order", () => {
     );
     expect((await screen.findAllByText("Recessed downlight")).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Takeoff 100% verified/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Labour 135/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Materials 240/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Labour \$135\.00 ex GST/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Materials \$240\.00 ex GST/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Save quote" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send for signature" })).toBeDisabled();
     expect(screen.getByText(/DOCUSIGN_PRIVATE_KEY/)).toBeInTheDocument();

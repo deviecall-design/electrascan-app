@@ -11,7 +11,7 @@
  *
  *   /dashboard          — project pipeline overview
  *   /detection          — upload + AI scan + review detected components
- *   /estimate           — estimate list (GST-inclusive quoted totals)
+ *   /estimate           — estimate list (ex GST contracts; GST on the estimate total)
  *   /estimate/new       — starts a scan (the live quote path)
  *   /pricing-schedule   — per-tenant rate library
  *   /variation-report   — scan → diff against prior estimate

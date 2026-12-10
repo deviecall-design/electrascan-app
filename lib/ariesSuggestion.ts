@@ -7,6 +7,8 @@
  * estimate look like it had inherited Bondi Towers history.
  */
 
+import { formatMoney } from "./money";
+
 const BONDI_RE = /\bbondi\b/i;
 
 export interface AriesMarginContext {
@@ -69,11 +71,10 @@ export function ariesPipelineInsight(ctx: AriesPipelineContext): string {
     return "These pipeline figures are sample rows, not Vesh jobs. A live quote only appears here after it is saved from the Quote step.";
   }
   if (ctx.estimateCount === 0) {
-    return "No estimates saved yet. Send a quote from a scan and this card will use that GST-inclusive total.";
+    return "No estimates saved yet. Send a quote from a scan and this card will use that ex GST total.";
   }
   if (ctx.pendingValue > 0) {
-    const amount = Math.round(ctx.pendingValue).toLocaleString("en-AU");
-    return `Pending value is the GST-inclusive quoted total of sent and viewed estimates ($${amount}). Drafts are excluded.`;
+    return `Pending value is ${formatMoney(ctx.pendingValue, { gst: "ex" })}. It is the ex GST contract of sent and viewed estimates. Drafts are excluded.`;
   }
   return "No sent or viewed estimates are waiting on a client decision.";
 }

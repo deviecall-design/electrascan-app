@@ -17,7 +17,8 @@ import { CompanyProfile } from "../services/companyProfile";
 import { computeQuoteTotals, lineTotal as qtyRateTotal, roundCents } from "../lib/quoteTotals";
 import type { ScopeOfWorks } from "../lib/scopeOfWorks";
 import { estimateSubtotal, groupEstimateLines } from "../lib/groupEstimateLines";
-import { incGst, isHourlyCharge } from "../lib/labourRates";
+import { isHourlyCharge } from "../lib/labourRates";
+import { contractExGst, contractGst } from "../lib/money";
 import { downloadStem } from "../lib/documentLabel";
 
 // ─── Types ──────────────────────────────────────────────────────────────
@@ -299,8 +300,8 @@ function drawEstimateTable(doc: jsPDF, startY: number, items: EstimateLineItem[]
     doc.text("ITEM", colX.item, y + 5.5);
     doc.text("QTY", colX.qty, y + 5.5, { align: "right" });
     doc.text("UNIT", colX.unit, y + 5.5, { align: "right" });
-    doc.text("RATE", colX.rate, y + 5.5, { align: "right" });
-    doc.text("TOTAL", colX.total, y + 5.5, { align: "right" });
+    doc.text("RATE EX GST", colX.rate, y + 5.5, { align: "right" });
+    doc.text("EX GST", colX.total, y + 5.5, { align: "right" });
     return y + 8;
   };
 
@@ -375,8 +376,8 @@ function drawLabourByRole(
     const label = `${row.roleName}${row.multiplier !== 1 ? ` × ${row.multiplier}` : ""}`;
     doc.text(label, PAGE.marginX, y);
     const basis = isHourlyCharge(row.chargeType)
-      ? `${row.hours} h × $${row.rate.toFixed(2)} ex / $${incGst(row.rate).toFixed(2)} inc`
-      : `Fixed $${row.rate.toFixed(2)} ex / $${incGst(row.rate).toFixed(2)} inc`;
+      ? `${row.hours} h × $${row.rate.toFixed(2)} ex GST`
+      : `Fixed $${row.rate.toFixed(2)} ex GST`;
     doc.text(basis, 90, y);
     doc.text(money(row.amount), PAGE.width - PAGE.marginX, y, { align: "right" });
     y += 5;
@@ -398,17 +399,23 @@ function drawTotals(
 
   const totals = computeQuoteTotals(subtotal, marginPercent);
   const marginAmt = totals.marginAmount;
-  const subM = totals.subtotal + totals.marginAmount;
-  const gst = totals.gst;
+  const subM = roundCents(totals.subtotal + totals.marginAmount);
   const total = printedEstimateTotal(subtotal, marginPercent, contractIncGst);
   const fixed = roundCents(total) !== roundCents(totals.total);
+  const gst = fixed ? contractGst(total) : totals.gst;
+  const exGst = fixed ? contractExGst(total) : subM;
 
-  const rows: [string, string, string][] = [
-    ["Subtotal ex GST", money(subtotal), C.text],
-    [`Margin (${marginPercent}%)`, `+ ${money(marginAmt)}`, C.amber],
-    ["Subtotal with margin", money(subM), C.text],
-    ["GST (10%)", money(gst), C.muted],
-  ];
+  const rows: [string, string, string][] = fixed
+    ? [
+        ["Subtotal ex GST", money(exGst), C.text],
+        ["GST (10%)", money(gst), C.muted],
+      ]
+    : [
+        ["Lines ex GST", money(subtotal), C.text],
+        [`Margin (${marginPercent}%) ex GST`, `+ ${money(marginAmt)}`, C.amber],
+        ["Subtotal ex GST", money(subM), C.text],
+        ["GST (10%)", money(gst), C.muted],
+      ];
 
   const boxTop = startY + 2;
   const boxH = 44;

@@ -31,11 +31,8 @@ import useOptionalAuthUser, {
   firstNameFromDisplay,
   nameFromAuthUser,
 } from "../hooks/useOptionalAuthUser";
-import {
-  computeDashboardMoneyStats,
-  formatQuotedValue,
-  formatPipelineKpi,
-} from "../lib/estimateMoney";
+import { computeDashboardMoneyStats } from "../lib/estimateMoney";
+import { formatMoney } from "../lib/money";
 import { ariesPipelineInsight } from "../lib/ariesSuggestion";
 import QueryBanner from "../components/QueryBanner";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
@@ -46,7 +43,7 @@ import { loadAssemblies, loadLabourRate } from "../lib/assemblies";
 import { loadLabourCard } from "../lib/labourRates";
 import { priceItem } from "../lib/quoteSource";
 import { loadPriceList } from "../lib/contractorPrices";
-import { computeQuoteTotals } from "../lib/quoteTotals";
+import { computeQuoteTotals, roundCents } from "../lib/quoteTotals";
 import { loadDefaultMargin } from "../lib/margin";
 import { formatAuShortDateTime } from "../lib/dates";
 
@@ -99,7 +96,8 @@ export default function DashboardScreen() {
           .reduce((lineSum, item) => lineSum + item.qty * priceItem(item, rates, assemblies, labourRate, loadPriceList(), loadLabourCard()).sellUnit, 0);
         return sum + sell;
       }, 0);
-    return computeQuoteTotals(subtotal, loadDefaultMargin()).total;
+    const totals = computeQuoteTotals(subtotal, loadDefaultMargin());
+    return roundCents(totals.subtotal + totals.marginAmount);
   }, [liveScans, rates]);
   const showReviewTakeoff = !loading && stats.pendingValue <= 0 && reviewValue > 0;
 
@@ -113,10 +111,10 @@ export default function DashboardScreen() {
     : estimatesError
       ? "Could not load estimates. Pending value stays at zero until a quote is saved from a scan."
       : showReviewTakeoff
-        ? `Takeoff in review is ${formatQuotedValue(reviewValue)} inc GST. It stays off pending value until a quote is sent.`
+        ? `Takeoff in review is ${formatMoney(reviewValue, { gst: "ex" })}. It stays off pending value until a quote is sent.`
         : ariesPipelineInsight({
             isLive: estimatesLive,
-            pendingValue: stats.pendingValue,
+            pendingValue: stats.pendingExGst,
             estimateCount: liveEstimates.length,
           });
 
@@ -147,8 +145,8 @@ export default function DashboardScreen() {
         <Kpi label="Estimates this month" value={loading ? "—" : String(stats.estimatesThisMonth)} hint="This month" icon={<FileText size={18} />} />
         <Kpi
           label={showReviewTakeoff ? "Takeoff in review" : "Pending value"}
-          value={loading ? "—" : formatPipelineKpi(showReviewTakeoff ? reviewValue : stats.pendingValue)}
-          hint={showReviewTakeoff ? "Not sent for signature" : "Sent + viewed, inc GST"}
+          value={loading ? "—" : formatMoney(showReviewTakeoff ? reviewValue : stats.pendingExGst, { gst: "ex", compact: true })}
+          hint={showReviewTakeoff ? "Not sent for signature, ex GST" : "Sent + viewed, ex GST"}
           icon={<DollarSign size={18} />}
         />
         <Kpi label="Win rate" value={loading ? "—" : fmtPct(stats.winRate)} hint="Closed, last 90 days" icon={<Target size={18} />} accent={C.green} />
@@ -206,7 +204,7 @@ export default function DashboardScreen() {
                           {[
                             scan.estimate_ref || null,
                             scan.items_detected != null ? `${scan.items_detected} items` : null,
-                            formatQuotedValue(readDetectedItems(scan.detected_items).filter((item: { status?: string; qty: number }) => item.status !== "rejected" && item.qty > 0).reduce((sum: number, item: { qty: number; rateCode?: string; desc: string; unitPrice?: number; symbol?: string }) => sum + item.qty * priceItem(item, rates, loadAssemblies(), loadLabourRate(), loadPriceList(), loadLabourCard()).sellUnit, 0)) + " sell",
+                            formatMoney(readDetectedItems(scan.detected_items).filter((item: { status?: string; qty: number }) => item.status !== "rejected" && item.qty > 0).reduce((sum: number, item: { qty: number; rateCode?: string; desc: string; unitPrice?: number; symbol?: string }) => sum + item.qty * priceItem(item, rates, loadAssemblies(), loadLabourRate(), loadPriceList(), loadLabourCard()).sellUnit, 0), { gst: "ex" }),
                             when !== "—" ? when : null,
                           ].filter(Boolean).join(" · ")}
                         </span>

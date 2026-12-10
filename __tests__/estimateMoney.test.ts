@@ -95,6 +95,7 @@ describe("computeDashboardMoneyStats", () => {
     const stats = computeDashboardMoneyStats(estimates, [], NOW);
     expect(stats.pendingValue).toBe(sumPendingQuotedValue(estimates));
     expect(stats.pendingValue).toBe(90750);
+    expect(stats.pendingExGst).toBe(82500);
   });
 });
 

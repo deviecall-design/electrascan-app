@@ -53,6 +53,8 @@ describe("ariesPipelineInsight", () => {
     expect(text).not.toContain("3,200");
     expect(text.toLowerCase()).not.toContain("bondi");
     expect(text).toContain("110,390");
+    expect(text).toContain("ex GST");
+    expect(text).not.toContain("GST-inclusive");
   });
 
   it("says sample rows when the Dashboard is on demo data", () => {

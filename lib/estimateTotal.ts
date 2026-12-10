@@ -17,7 +17,8 @@
 import { approvalFromRow } from "./approvalStatus";
 import { quotedSellExGst } from "./jobLink";
 import { marginForQuote } from "./margin";
-import { AU_GST_RATE, computeQuoteTotals, formatAud, roundCents } from "./quoteTotals";
+import { formatMoney } from "./money";
+import { AU_GST_RATE, computeQuoteTotals, roundCents } from "./quoteTotals";
 
 export interface PricedLine {
   qty?: number;
@@ -170,5 +171,5 @@ export function estimateTotal(input: EstimateTotalInput): EstimateTotal {
 }
 
 export function formatGstMoney(amount: number, basis: "ex" | "inc"): string {
-  return `$${formatAud(amount)} ${basis === "inc" ? "inc GST" : "ex GST"}`;
+  return formatMoney(amount, { gst: basis });
 }

@@ -16,10 +16,10 @@ import { PrimaryButton } from "../components/ui/anthropic/Button";
 import useSupabaseQuery from "../hooks/useSupabaseQuery";
 import { fetchEstimates, fetchScans } from "../services/supabaseData";
 import { readDetectedItems } from "../lib/scanRecord";
-import { formatGstMoney, quoteContract } from "../lib/estimateTotal";
+import { quoteContract } from "../lib/estimateTotal";
+import { formatMoney } from "../lib/money";
 import {
   computeDashboardMoneyStats,
-  formatQuotedValue,
   estimateDisplayRef,
   daysSinceSent,
 } from "../lib/estimateMoney";
@@ -54,7 +54,7 @@ export default function EstimateScreen() {
     <div className="anim-in">
       <PageHeader
         title="Estimates"
-        sub="Every quote saved for Vesh Electrical. Value is GST-inclusive. New estimates start from a scan."
+        sub="Every quote saved for Vesh Electrical. Value is ex GST. GST is added on the estimate total. New estimates start from a scan."
         cta={
           <PrimaryButton icon={<Plus size={15} />} onClick={() => navigate("/estimate/new")}>
             {empty ? "Upload plan" : "New estimate"}
@@ -69,7 +69,7 @@ export default function EstimateScreen() {
           <MiniStat label="Drafted"   v={loading ? "—" : String(drafted)} />
           <MiniStat label="Sent"      v={loading ? "—" : String(sentCount)}     tint={C.blue} />
           <MiniStat label="Approved"  v={loading ? "—" : String(approvedCount)} tint={C.green} />
-          <MiniStat label="Win value" v={loading ? "—" : formatQuotedValue(stats.wonValue)} tint={C.green} />
+          <MiniStat label="Win value" v={loading ? "—" : formatMoney(stats.wonExGst, { gst: "ex" })} tint={C.green} />
         </div>
       )}
 
@@ -113,7 +113,7 @@ export default function EstimateScreen() {
       ) : empty ? (
         <EmptyState
           title="No estimates yet"
-          body="Upload a floor plan, review the takeoff, then send the quote. Saved quotes land here with GST-inclusive totals."
+          body="Upload a floor plan, review the takeoff, then send the quote. Saved quotes land here with ex GST totals."
           ctaLabel="Upload plan"
           onCta={() => navigate("/detection/new")}
         />
@@ -124,7 +124,7 @@ export default function EstimateScreen() {
               <tr style={{ backgroundColor: C.bg, borderBottom: `1px solid ${C.border}` }}>
                 <Th>Plan</Th>
                 <Th>Reference</Th>
-                <Th align="right">Value (inc GST)</Th>
+                <Th align="right">Value (ex GST)</Th>
                 <Th>Verified</Th>
                 <Th>Status</Th>
                 <Th align="right">Sent</Th>
@@ -162,7 +162,7 @@ export default function EstimateScreen() {
                       </span>
                     </Td>
                     <Td align="right" mono label="Value">
-                      <span style={{ fontWeight: 500 }}>{formatGstMoney(quoteContract(e, readDetectedItems((scans as Array<{ estimate_ref?: string | null; detected_items?: unknown }>).find(scan => scan.estimate_ref === estimateDisplayRef(e))?.detected_items)).incGst, "inc")}</span>
+                      <span style={{ fontWeight: 500 }}>{formatMoney(quoteContract(e, readDetectedItems((scans as Array<{ estimate_ref?: string | null; detected_items?: unknown }>).find(scan => scan.estimate_ref === estimateDisplayRef(e))?.detected_items)).contractExGst, { gst: "ex" })}</span>
                     </Td>
                     <Td label="Verified">
                       {verifiedFromEstimate(e) == null ? "—" : `Takeoff ${verifiedFromEstimate(e)}% verified`}

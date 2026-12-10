@@ -5,7 +5,8 @@ import { PageHeader, Card, Footer } from "../components/ui/anthropic";
 import useSupabaseQuery from "../hooks/useSupabaseQuery";
 import { fetchEstimates, fetchScans } from "../services/supabaseData";
 import { readDetectedItems } from "../lib/scanRecord";
-import { estimateTotal, formatGstMoney, quoteContract } from "../lib/estimateTotal";
+import { estimateTotal, quoteContract } from "../lib/estimateTotal";
+import { contractExGst, formatMoney } from "../lib/money";
 import { displayClient } from "../lib/jobLink";
 import { indexRows, readLocalDocumentLabels } from "../lib/documentLabel";
 import { workflowStageIndex } from "../lib/workflowStage";
@@ -108,7 +109,7 @@ export default function JobsScreen() {
                 <p style={{ margin: "4px 0 0", color: C.textMuted, fontSize: 12 }}>{job.reference || "No estimate ref yet"} · {job.statusCopy}</p>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 12 }}>
                   <Mini label="Versions" value={String(job.versions)} color={accent} />
-                  <Mini label="Last estimate" value={formatGstMoney(job.quoted, "inc")} />
+                  <Mini label="Last estimate" value={formatMoney(contractExGst(job.quoted), { gst: "ex" })} />
                   <Mini label="Updated" value={job.updated} />
                 </div>
                 <StagePipeline index={job.stage} label={`Stage for ${job.name}`} />
