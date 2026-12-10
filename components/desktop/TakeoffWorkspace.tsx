@@ -8,7 +8,8 @@ import PlanViewport from "./PlanViewport";
 import SymbolMatchControls from "./SymbolMatchControls";
 import { fetchMyMembership, fetchRateLibrary, type RateRow } from "../../services/supabaseData";
 import { isMeasuredItem, type StoredDetectedItem } from "../../lib/scanRecord";
-import { computeQuoteTotals, formatAud } from "../../lib/quoteTotals";
+import { computeQuoteTotals } from "../../lib/quoteTotals";
+import { formatMoney } from "../../lib/money";
 import {
   GROUP_LABEL,
   GROUP_ORDER,
@@ -539,7 +540,7 @@ export default function TakeoffWorkspace({
           <SummaryStat label="Items scanned" value={String(rundown.scanned)} />
           <SummaryStat label="Priced" value={String(rundown.priced)} />
           <SummaryStat label="Not priced" value={String(rundown.unpriced)} tone={rundown.unpriced > 0 ? C.amber : C.green} />
-          <SummaryStat label="Total ex GST" value={`$${formatAud(rundown.total, true)}`} />
+          <SummaryStat label="Total" value={formatMoney(rundown.total, { gst: "ex" })} />
         </div>
         <p style={{ margin: "0 0 12px", color: C.textMuted, fontSize: 13 }}>
           A line is priced when it has an assembly, a rate code, or a price. Rejected hits stay off the quote.
@@ -651,7 +652,7 @@ export default function TakeoffWorkspace({
             <section key={group.category} aria-label={group.category} style={{ border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, overflow: "hidden" }}>
               <div className="es-group-head" style={{ padding: "10px 12px", background: C.bg, display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                 <div style={{ fontWeight: 700 }}>{group.category}</div>
-                <div style={{ fontFamily: FONT.mono, fontWeight: 700 }}>${formatAud(group.total, true)}</div>
+                <div style={{ fontFamily: FONT.mono, fontWeight: 700 }}>{formatMoney(group.total, { gst: "ex" })}</div>
               </div>
               {group.rows.map(row => {
                 const item = row.item;
@@ -689,8 +690,8 @@ export default function TakeoffWorkspace({
                           {item.measured && item.countApproval === "approved" ? " · Confirmed" : ""}
                           {item.rateCode ? ` · ${item.rateCode}` : ""}
                           {" · "}
-                          {item.qty} × {row.priced ? `$${formatAud(row.quote.sellUnit, true)}` : "No price"}
-                          {row.priced ? ` · $${formatAud(row.lineTotal, true)}` : ""}
+                          {item.qty} × {row.priced ? formatMoney(row.quote.sellUnit, { gst: "ex" }) : "No price"}
+                          {row.priced ? ` · ${formatMoney(row.lineTotal, { gst: "ex" })}` : ""}
                           {item.measured && row.quote.source === "price-list" ? " · TLE price and labour" : ""}
                         </div>
                       </button>
@@ -737,15 +738,8 @@ export default function TakeoffWorkspace({
         </div>
         <div style={{ marginTop: 16, paddingTop: 12, borderTop: `1px solid ${C.border}` }}>
           <div style={{ fontSize: 13, color: C.textMuted }}>Takeoff subtotal (ex GST)</div>
-          <div style={{ fontFamily: FONT.heading, fontSize: 28, fontWeight: 700, overflowWrap: "anywhere" }}>${formatAud(totals.subtotal, true)}</div>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 8, fontSize: 14 }}>
-            <span>GST</span>
-            <span style={{ fontFamily: FONT.mono }}>${formatAud(totals.gst, true)}</span>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: 700, marginTop: 4 }}>
-            <span>Quote inc GST</span>
-            <span style={{ fontFamily: FONT.mono }}>${formatAud(totals.total, true)}</span>
-          </div>
+          <div style={{ fontFamily: FONT.heading, fontSize: 28, fontWeight: 700, overflowWrap: "anywhere" }}>{formatMoney(totals.subtotal, { gst: "ex" })}</div>
+          <p style={{ margin: "8px 0 0", fontSize: 13, color: C.textMuted }}>GST is added on Price &amp; send, on the estimate total.</p>
           <div style={{ marginTop: 8, fontSize: 13, color: C.textMuted }}>{formatVerified(priced)}</div>
           <div style={{ marginTop: 12, fontSize: 13, color: C.textMuted }}>
             <div style={{ fontWeight: 700, color: C.text }}>Scan recap</div>

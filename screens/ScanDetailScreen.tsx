@@ -92,7 +92,8 @@ import { downloadEstimatePDF } from "../utils/estimatePdf";
 import SourcePlanPreview from "../components/SourcePlanPreview";
 import { ariesMarginSuggestion } from "../lib/ariesSuggestion";
 import { lineTotal as qtyRateTotal } from "../lib/quoteTotals";
-import { estimateTotal, formatGstMoney } from "../lib/estimateTotal";
+import { estimateTotal } from "../lib/estimateTotal";
+import { formatMoney } from "../lib/money";
 import { bindOpenedEstimate } from "../lib/quotePanel";
 import { quoteStatusFromRecord } from "../lib/quoteStatus";
 import { clampMargin, loadDefaultMargin } from "../lib/margin";
@@ -1735,7 +1736,7 @@ function StepQuote({
     <>
     {bound?.locked && (
       <p role="status" style={{ margin: "0 0 12px", fontSize: 14 }}>
-        This contract is fixed at {formatGstMoney(quoted.incGst, "inc")}. Takeoff changes after it was sent or approved do not move it.
+        This contract is fixed at {formatMoney(quoted.contractExGst, { gst: "ex" })}. Takeoff changes after it was sent or approved do not move it. GST is added on the total below.
       </p>
     )}
     <EstimateBoard

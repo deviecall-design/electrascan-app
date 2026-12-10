@@ -3,10 +3,10 @@ import { FileDown, FileSpreadsheet, Upload } from "lucide-react";
 import { C, FONT, RADIUS } from "./tokens";
 import { Card } from "../ui/anthropic";
 import { GhostButton, PrimaryButton } from "../ui/anthropic/Button";
-import { formatAud } from "../../lib/quoteTotals";
+import { formatAud, roundCents, type QuoteTotals } from "../../lib/quoteTotals";
+import { contractExGst, formatMoney } from "../../lib/money";
 import { splitCostBreakdown } from "../../lib/costBreakdown";
-import { incGst, isHourlyCharge } from "../../lib/labourRates";
-import type { QuoteTotals } from "../../lib/quoteTotals";
+import { isHourlyCharge } from "../../lib/labourRates";
 import type { WorkbookChange, WorkbookLine } from "../../lib/estimateWorkbook";
 
 export interface EstimateTableLine {
@@ -132,6 +132,7 @@ export default function EstimateBoard({
     { label: "Labour", amount: split.labour, color: "#0ea5e9" },
     { label: "Margin", amount: split.margin, color: "#b45309" },
   ];
+  const contractEx = roundCents(totals.subtotal + totals.marginAmount);
 
   return (
     <div className="anim-in" role="region" aria-label="Quote" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -154,16 +155,17 @@ export default function EstimateBoard({
 
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <div style={{ background: "#0D1B2A", color: "#fff", borderRadius: 14, padding: 16, width: "min(360px, 100%)" }}>
-          <SummaryLine label="Subtotal" value={`$${formatAud(totals.subtotal)}`} />
+          <SummaryLine label="Lines" value={formatMoney(totals.subtotal, { gst: "ex" })} />
           <label style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", padding: "8px 0", fontSize: 13, color: "#CBD5E1" }}>
             Margin %
             <input aria-label="Quote margin percent" inputMode="decimal" value={marginPct} disabled={marginLocked} onChange={event => onMargin(event.target.value)} style={{ width: 72, minHeight: 36, textAlign: "right", borderRadius: 8, border: "1px solid #334155", background: "#0f172a", color: "#fff", fontSize: 16 }} />
           </label>
-          <SummaryLine label="Margin" value={`$${formatAud(totals.marginAmount)}`} />
-          <SummaryLine label="GST" value={`$${formatAud(totals.gst)}`} />
+          <SummaryLine label="Margin" value={formatMoney(totals.marginAmount, { gst: "ex" })} />
+          <SummaryLine label="Subtotal" value={formatMoney(contractEx, { gst: "ex" })} />
+          <SummaryLine label="GST (10%)" value={`$${formatAud(totals.gst)}`} />
           <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 8, borderTop: "1px solid #334155", fontWeight: 800, fontSize: 18 }}>
             <span>Total</span>
-            <span>${formatAud(totals.total)}</span>
+            <span>{formatMoney(totals.total, { gst: "inc" })}</span>
           </div>
           <div style={{ marginTop: 8, fontSize: 12, color: "#94A3B8" }}>{lineCount} lines{unpricedCount > 0 ? ` · ${unpricedCount} unpriced` : ""}</div>
         </div>
@@ -180,7 +182,7 @@ export default function EstimateBoard({
           {parts.map(part => (
             <span key={part.label} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <span style={{ width: 10, height: 10, borderRadius: 999, background: part.color }} />
-              {part.label} ${formatAud(part.amount)}
+              {part.label} {formatMoney(part.amount, { gst: "ex" })}
             </span>
           ))}
         </div>
@@ -202,7 +204,7 @@ export default function EstimateBoard({
               style={{ display: "flex", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 52, padding: "12px 16px", background: C.bgCard, fontWeight: 700, textAlign: "left" }}
             >
               <span>{expanded ? "▾" : "▸"} {section.category}</span>
-              <span style={{ fontFamily: FONT.mono }}>${formatAud(section.total)}</span>
+              <span style={{ fontFamily: FONT.mono }}>{formatMoney(section.total, { gst: "ex" })}</span>
             </button>
             {expanded && (
               <div style={{ overflow: "auto", maxHeight: 420 }}>
@@ -212,8 +214,8 @@ export default function EstimateBoard({
                       <th style={textHead}>Description</th>
                       <th style={moneyHead}>Qty</th>
                       <th style={textHead}>Unit</th>
-                      <th style={moneyHead}>Rate</th>
-                      <th style={moneyHead}>Total</th>
+                      <th style={moneyHead}>Rate ex GST</th>
+                      <th style={moneyHead}>Total ex GST</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -242,7 +244,7 @@ export default function EstimateBoard({
                             style={{ ...cellInput, width: 96 }}
                           />
                         </td>
-                        <td style={{ padding: "8px", textAlign: "right", fontFamily: FONT.mono, whiteSpace: "nowrap" }}>${formatAud(line.total)}</td>
+                        <td style={{ padding: "8px", textAlign: "right", fontFamily: FONT.mono, whiteSpace: "nowrap" }}>{formatMoney(line.total, { gst: "ex" })}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -261,7 +263,7 @@ export default function EstimateBoard({
               <span>{row.roleName}{row.multiplier !== 1 ? ` × ${row.multiplier}` : ""}</span>
               <span style={{ fontFamily: FONT.mono }}>
                 {isHourlyCharge(row.chargeType) ? `${row.hours} h × $${formatAud(row.rate)}/h` : "Fixed"}
-                {` ex GST ($${formatAud(incGst(row.rate))} inc) · $${formatAud(row.amount)}`}
+                {` · ${formatMoney(row.amount, { gst: "ex" })}`}
               </span>
             </div>
           ))}
@@ -281,7 +283,7 @@ export default function EstimateBoard({
         <Card style={{ padding: 18 }}>
           <h3 id="excel-diff-title" style={{ marginTop: 0 }}>Excel changes</h3>
           <p style={{ marginTop: 0 }}>
-            Before ${formatAud(excelPreview.before.total)} inc GST. After ${formatAud(excelPreview.after.total)} inc GST.
+            Before {formatMoney(contractExGst(excelPreview.before.total), { gst: "ex" })}. After {formatMoney(contractExGst(excelPreview.after.total), { gst: "ex" })}.
           </p>
           {excelPreview.changes.length === 0 && excelPreview.added.length === 0 && excelPreview.removed.length === 0 ? (
             <p>No line changes. Totals stay the same.</p>

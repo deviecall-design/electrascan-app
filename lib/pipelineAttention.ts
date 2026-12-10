@@ -1,5 +1,5 @@
 import { readDetectedItems } from "./scanRecord";
-import { formatQuotedValue } from "./estimateMoney";
+import { formatMoney } from "./money";
 import { linesFromDetected, materialsExGst } from "./variationDiff";
 
 export interface AttentionItem {
@@ -23,7 +23,7 @@ export function attentionFromPipeline(
     if (unquoted && lines.length > 0) {
       items.push({
         id: `review-${scan.id}`,
-        text: `${name}: ${lines.length} items, ${formatQuotedValue(materialsExGst(lines))} materials, quote not sent`,
+        text: `${name}: ${lines.length} items, ${formatMoney(materialsExGst(lines), { gst: "ex" })} materials, quote not sent`,
         to: `/detection/${scan.id}`,
         tone: "warning",
       });

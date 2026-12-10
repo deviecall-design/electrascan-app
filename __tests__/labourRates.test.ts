@@ -71,7 +71,8 @@ describe("labour rate card", () => {
     const fixed = labourCost({ hours: 1.5, roleId: parsed.roles[1].id, card: parsed.roles, fallbackRate: 110 });
     expect(fixed.amount).toBe(270);
     expect(fixed.hours).toBe(0);
-    expect(labourNote(fixed.lines)).toContain("297.00 inc GST");
+    expect(labourNote(fixed.lines)).toContain("270.00 ex GST");
+    expect(labourNote(fixed.lines)).not.toContain("inc GST");
   });
 
   it("reads the Vesh sample card as inc GST and leaves apprentice grades hourly", () => {

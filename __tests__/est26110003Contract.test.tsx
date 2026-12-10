@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import JobFrame from "../components/desktop/JobFrame";
 import { JobEstimateTab, JobMilestonesTab } from "../screens/JobSections";
-import { formatAud } from "../lib/quoteTotals";
+import { formatMoney } from "../lib/money";
 import { paymentSchedule } from "../lib/burndown";
 
 vi.mock("../services/documentLabel", () => ({
@@ -60,7 +60,7 @@ describe("EST-2611-0003 contract on the job", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ data: [] }) })));
   });
 
-  it("shows the saved $31,809.25 contract on milestone claims, not the recomputed total", async () => {
+  it("shows the saved $28,917.50 ex GST contract on milestone claims, not the recomputed total", async () => {
     render(
       <MemoryRouter initialEntries={["/jobs/EST-2611-0003/milestones"]}>
         <Routes>
@@ -72,11 +72,12 @@ describe("EST-2611-0003 contract on the job", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/\$31,809\.25/)).toBeInTheDocument();
+    expect(await screen.findByText(/\$28,917\.50 ex GST/)).toBeInTheDocument();
+    expect(screen.queryByText(/\$31,809\.25/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\$46,454\.38/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\$42,231\.25/)).not.toBeInTheDocument();
-    const deposit = paymentSchedule(31809.25)[0];
-    expect(screen.getByText(`$${formatAud(deposit.amount)} · ${deposit.pct}%`)).toBeInTheDocument();
+    const deposit = paymentSchedule(28917.5)[0];
+    expect(screen.getByText(`${formatMoney(deposit.amount, { gst: "ex" })} · ${deposit.pct}%`)).toBeInTheDocument();
   });
 
   it("describes the saved approval on the estimate detail", async () => {
@@ -90,7 +91,8 @@ describe("EST-2611-0003 contract on the job", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("This quote is approved.")).toBeInTheDocument();
-    expect(screen.getByText(/\$31,809\.25 inc GST/)).toBeInTheDocument();
+    expect(screen.getByText(/\$28,917\.50 ex GST/)).toBeInTheDocument();
+    expect(screen.queryByText(/\$31,809\.25/)).not.toBeInTheDocument();
   });
 
   it("keeps the burndown on that saved contract", async () => {
@@ -105,17 +107,18 @@ describe("EST-2611-0003 contract on the job", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/Saved contract \$31,809\.25 inc GST/)).toBeInTheDocument();
-    expect(screen.getByText("Approved contract. Saved contract $31,809.25 inc GST. Costs reduce what is left of that price.")).toBeInTheDocument();
+    expect(await screen.findByText(/Saved contract \$28,917\.50 ex GST/)).toBeInTheDocument();
+    expect(screen.getByText("Approved contract. Saved contract $28,917.50 ex GST. Costs reduce what is left of that price.")).toBeInTheDocument();
     expect(screen.getAllByText("$28,917.50 ex GST").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\$31,809\.25/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show inc GST" })).not.toBeInTheDocument();
     expect(screen.queryByText(/\$42,231\.25/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\$46,454\.38/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Show inc GST" }));
-    expect(screen.getAllByText("$31,809.25 inc GST").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Milestones" }));
     await user.click(screen.getByRole("tab", { name: "Claim status" }));
     expect(screen.getByText("Total contract value")).toBeInTheDocument();
-    expect(screen.getAllByText("$31,809.25 inc GST").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$28,917.50 ex GST").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\$31,809\.25/)).not.toBeInTheDocument();
   });
 });

@@ -25,7 +25,7 @@ import {
   DEFAULT_MARGIN_PCT,
   roundCents,
 } from "./quoteTotals";
-import { contractIsFrozen, estimateTotal } from "./estimateTotal";
+import { contractIsFrozen, estimateTotal, quoteContract, type PricedLine } from "./estimateTotal";
 import { readDetectedItems } from "./scanRecord";
 
 export const PENDING_STATUSES = ["sent", "viewed"] as const;
@@ -210,10 +210,18 @@ export function avgScanToQuoteMs(
 
 export interface DashboardMoneyStats {
   estimatesThisMonth: number;
+  /** Sum of stored inc-GST contracts. Display uses pendingExGst. */
   pendingValue: number;
+  pendingExGst: number;
   winRate: number | null;
   avgScanToQuoteMs: number | null;
+  /** Sum of stored inc-GST won contracts. Display uses wonExGst. */
   wonValue: number;
+  wonExGst: number;
+}
+
+function displayedExGst(row: EstimateMoneyRow & { items?: PricedLine[] | null }): number {
+  return quoteContract(row, row.items).contractExGst;
 }
 
 function withTakeoffLines(estimates: EstimateMoneyRow[], scans: ScanQuoteLinkRow[]) {
@@ -234,8 +242,10 @@ export function computeDashboardMoneyStats(
   return {
     estimatesThisMonth: countEstimatesThisMonth(estimates, now),
     pendingValue: sumPendingQuotedValue(priced),
+    pendingExGst: roundCents(priced.filter(row => isPendingStatus(row.status)).reduce((sum, row) => sum + displayedExGst(row), 0)),
     winRate: winRatePct(estimates, { now }),
     avgScanToQuoteMs: avgScanToQuoteMs(scans, estimates),
     wonValue: sumWonQuotedValue(priced),
+    wonExGst: roundCents(priced.filter(row => isWonStatus(row.status)).reduce((sum, row) => sum + displayedExGst(row), 0)),
   };
 }
