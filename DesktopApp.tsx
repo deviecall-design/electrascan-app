@@ -24,14 +24,17 @@
  * bookmarkable URLs, and typed params for free.
  */
 
-import React, { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import DesktopShell from "./components/desktop/DesktopShell";
 import JobFrame from "./components/desktop/JobFrame";
 import LazyOutlet, { RouteFallback } from "./components/LazyOutlet";
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import { authIsDisabled, loadAuthMode } from "./lib/authMode";
+import { loadAuthMode } from "./lib/authMode";
+import { safeNextPath } from "./lib/safeNext";
+import { takeLoginRedirectHold } from "./lib/signOutNav";
+import RequireAuth from "./components/RequireAuth";
 
 const LoginScreen = lazy(() => import("./components/LoginScreen"));
 const DashboardScreen = lazy(() => import("./screens/DashboardScreen"));
@@ -52,16 +55,23 @@ const JobMilestonesTab = lazy(() => import("./screens/JobSections").then(mod => 
 const JobScopeTab = lazy(() => import("./screens/JobSections").then(mod => ({ default: mod.JobScopeTab })));
 
 function LoginGate() {
-  if (authIsDisabled()) return <Navigate to="/dashboard" replace />;
   return <SignedInLoginGate />;
 }
 
 function SignedInLoginGate() {
   const { session, loading } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNextPath(params.get("next"));
+  const holdRedirect = useRef<boolean | null>(null);
+  if (holdRedirect.current === null) holdRedirect.current = takeLoginRedirectHold();
   useEffect(() => {
-    if (!loading && session) navigate("/dashboard", { replace: true });
-  }, [loading, session, navigate]);
+    if (holdRedirect.current) {
+      if (!session) holdRedirect.current = false;
+      return;
+    }
+    if (!loading && session) navigate(next, { replace: true });
+  }, [loading, session, navigate, next]);
   if (loading) {
     return (
       <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", color: "#475569" }}>
@@ -92,6 +102,7 @@ export default function DesktopApp() {
       <Routes>
         <Route path="/login" element={<Suspense fallback={<RouteFallback />}><LoginGate /></Suspense>} />
         <Route path="/supplier/:token" element={<Suspense fallback={<RouteFallback />}><SupplierPortal /></Suspense>} />
+        <Route element={<RequireAuth />}>
         <Route element={<DesktopShell />}>
           <Route element={<LazyOutlet />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
@@ -119,6 +130,7 @@ export default function DesktopApp() {
             <Route path="/settings" element={<SettingsScreen />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
+        </Route>
         </Route>
       </Routes>
     </RouteErrorBoundary>

@@ -40,7 +40,7 @@ function migrationFor(kind) {
 }
 
 export default async function handler(req, res) {
-  if (!requireBeta(res)) return;
+  if (!(await requireBeta(req, res))) return;
   const table = TABLES[kindOf(req)];
   if (!table) {
     res.status(400).json({ error: "Choose assemblies, corrections, invoices, jobs, prices, labour, actuals, schedules, costs, or claims." });

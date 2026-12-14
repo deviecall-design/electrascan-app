@@ -9,6 +9,7 @@
  */
 
 import { isAuthDisabled } from "./authMode.js";
+import { authorizationHeader, verifySupabaseUser } from "./requireUser.js";
 
 export const VESH_TENANT_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -19,10 +20,22 @@ export function isUuid(value) {
   return typeof value === "string" && UUID_RE.test(value);
 }
 
-export function requireBeta(res) {
-  if (isAuthDisabled()) return true;
-  res.status(401).json({ error: "Sign in is required." });
-  return false;
+// A valid session is enough. Do not look up tenant_memberships here.
+// The confirmed workspace user has no membership row yet, so a membership
+// check would sign them in and then return no rows. Service role still
+// reads the Vesh workspace. Membership is a separate unapplied migration
+// that must run before the null-tenant RLS file, for JWT reads only.
+export async function requireBeta(req, res) {
+  if (!isAuthDisabled()) {
+    res.status(401).json({ error: "Sign in is required." });
+    return false;
+  }
+  const user = await verifySupabaseUser(authorizationHeader(req));
+  if (!user) {
+    res.status(401).json({ error: "Sign in is required." });
+    return false;
+  }
+  return true;
 }
 
 export function adminConfig() {

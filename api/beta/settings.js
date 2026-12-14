@@ -65,7 +65,7 @@ async function readSettings() {
 }
 
 export default async function handler(req, res) {
-  if (!requireBeta(res)) return;
+  if (!(await requireBeta(req, res))) return;
 
   if (req.method === "GET") {
     const result = await readSettings();

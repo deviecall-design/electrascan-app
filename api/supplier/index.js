@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     res.status(405).json({ error: "Method not allowed" });
     return;
   }
-  if (!requireBeta(res)) return;
+  if (!(await requireBeta(req, res))) return;
   const body = readBody(req);
   const token = String(body.token || "");
   if (!/^[a-f0-9]{32,64}$/.test(token)) {

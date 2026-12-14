@@ -64,7 +64,7 @@ describe("beta record list order", () => {
       return jsonResponse(200, [{ id: "row-1", project_id: "EST-1", created_at: "2026-11-08T00:00:00Z" }]);
     }));
     const res = mockRes();
-    await records({ method: "GET", headers: {}, url: `/api/beta/records?kind=${kind}` }, res);
+    await records({ method: "GET", headers: { authorization: "Bearer signed-in-test-token" }, url: `/api/beta/records?kind=${kind}` }, res);
     expect(res.statusCode).toBe(200);
     expect(urls[0]).toContain(`/rest/v1/${table}?`);
     expect(urls[0]).toContain(`order=${encodeURIComponent(order)}`);
@@ -81,7 +81,7 @@ describe("beta record list order", () => {
       message: "column draft_invoices.updated_at does not exist",
     })));
     const res = mockRes();
-    await records({ method: "GET", headers: {}, url: "/api/beta/records?kind=invoices" }, res);
+    await records({ method: "GET", headers: { authorization: "Bearer signed-in-test-token" }, url: "/api/beta/records?kind=invoices" }, res);
     expect(res.statusCode).toBe(400);
     expect(res.body).toEqual({ error: "Could not load this list." });
     expect(JSON.stringify(res.body)).not.toMatch(/updated_at|42703|does not exist/i);
@@ -96,7 +96,7 @@ describe("beta record list order", () => {
       message: "Could not find the table 'public.job_costs' in the schema cache",
     })));
     const res = mockRes();
-    await records({ method: "GET", headers: {}, url: "/api/beta/records?kind=costs" }, res);
+    await records({ method: "GET", headers: { authorization: "Bearer signed-in-test-token" }, url: "/api/beta/records?kind=costs" }, res);
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ data: [], migration: "20261108050000_job_costs.sql" });
   });
@@ -115,7 +115,7 @@ describe("beta record list order", () => {
     const res = mockRes();
     await records({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/records?kind=schedules",
       body: { job_id: "EST-2611-0004", start_on: "2026-11-02", end_on: "2026-12-14" },
     }, res);
@@ -142,7 +142,7 @@ describe("beta record list order", () => {
     const res = mockRes();
     await records({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/records?kind=schedules",
       body: { job_id: "EST-2611-0009", start_on: "2026-11-02", end_on: "2026-11-16" },
     }, res);
@@ -158,7 +158,7 @@ describe("beta record list order", () => {
     const res = mockRes();
     await records({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/records?kind=schedules",
       body: { job_id: "EST-2611-0004", start_on: "2026-12-14", end_on: "2026-11-02" },
     }, res);

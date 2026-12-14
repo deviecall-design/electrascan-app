@@ -79,7 +79,7 @@ describe("beta routes", () => {
     process.env.AUTH_DISABLED = "false";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
     const res = mockRes();
-    await rates({ method: "GET", headers: {}, url: "/api/beta/rates" }, res);
+    await rates({ method: "GET", headers: { authorization: "Bearer signed-in-test-token" }, url: "/api/beta/rates" }, res);
     expect(res.statusCode).toBe(401);
     expect(JSON.stringify(res.body)).not.toContain("service-role-test");
   });
@@ -88,7 +88,7 @@ describe("beta routes", () => {
     delete process.env.AUTH_DISABLED;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     const res = mockRes();
-    await rates({ method: "GET", headers: {}, url: "/api/beta/rates" }, res);
+    await rates({ method: "GET", headers: { authorization: "Bearer signed-in-test-token" }, url: "/api/beta/rates" }, res);
     expect(res.statusCode).toBe(503);
     expect(JSON.stringify(res.body)).toMatch(/SUPABASE_SERVICE_ROLE_KEY/);
     expect(JSON.stringify(res.body)).not.toMatch(/eyJ|sb_secret_/);
@@ -110,7 +110,7 @@ describe("beta routes", () => {
     }));
 
     const missing = mockRes();
-    await rates({ method: "GET", headers: {}, url: "/api/beta/rates" }, missing);
+    await rates({ method: "GET", headers: { authorization: "Bearer signed-in-test-token" }, url: "/api/beta/rates" }, missing);
     expect(missing.statusCode).toBe(200);
     expect(missing.body).toEqual({ data: [{ id: "1", code: "GPO-001", description: "Double GPO" }] });
     expect(urls.some(url => url.includes("tenant_id"))).toBe(true);
@@ -123,7 +123,7 @@ describe("beta routes", () => {
       return jsonResponse(200, [{ id: "2", code: "GPO-002" }]);
     }));
     const present = mockRes();
-    await rates({ method: "GET", headers: {}, url: "/api/beta/rates" }, present);
+    await rates({ method: "GET", headers: { authorization: "Bearer signed-in-test-token" }, url: "/api/beta/rates" }, present);
     expect(present.statusCode).toBe(200);
     expect(urls).toHaveLength(1);
     expect(urls[0]).toContain(VESH);
@@ -149,7 +149,7 @@ describe("beta routes", () => {
     const res = mockRes();
     await scans({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/scans",
       body: { file_name: "plan.pdf", detected_items: [{ symbol: "GPO" }] },
     }, res);
@@ -173,7 +173,7 @@ describe("beta routes", () => {
     const res = mockRes();
     await scans({
       method: "PATCH",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/scans?id=11111111-1111-4111-8111-111111111111",
       query: { id: "11111111-1111-4111-8111-111111111111" },
       body: { estimate_ref: "EST-2610-0001" },
@@ -200,7 +200,7 @@ describe("beta routes", () => {
     const res = mockRes();
     await estimates({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/estimates",
       body: { client: "Harbour & Co", subtotal: 100, margin_pct: 10, value: 121, line_items: [] },
     }, res);
@@ -214,7 +214,7 @@ describe("detection responses", () => {
     delete process.env.AUTH_DISABLED;
     delete process.env.ANTHROPIC_API_KEY;
     const missing = mockRes();
-    await detect({ method: "POST", headers: {}, body: {} }, missing);
+    await detect({ method: "POST", headers: { authorization: "Bearer signed-in-test-token" }, body: {} }, missing);
     expect(missing.statusCode).toBe(500);
     expect((missing.body as { code: string }).code).toBe("DETECTION_NOT_CONFIGURED");
     expect(JSON.stringify(missing.body)).not.toMatch(/claude|anthropic|api_key/i);
@@ -223,7 +223,7 @@ describe("detection responses", () => {
     const rejected = mockRes();
     await detect({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       body: { model: "claude-haiku-test", messages: [{ role: "user", content: "hi" }] },
     }, rejected);
     expect(rejected.statusCode).toBe(400);
@@ -235,7 +235,7 @@ describe("detection responses", () => {
     const upstream = mockRes();
     await detect({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       body: {
         model: "claude-sonnet-5",
         messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],

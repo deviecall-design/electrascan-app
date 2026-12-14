@@ -20,11 +20,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (authIsDisabled()) {
-      setSession(null);
-      setLoading(false);
-      return;
-    }
     let cancelled = false;
     // getSession used to hang on navigator.locks and leave the app on a
     // loading shell. The client bypasses that lock; this timeout is the
@@ -33,29 +28,46 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!cancelled) setLoading(false);
     }, 8000);
 
+    const apply = (session: Session | null) => {
+      setSession(session);
+      setLoading(false);
+      if (!session) {
+        clearTenantIdCache();
+        return;
+      }
+      // The beta data path still uses the service role. Workspace provisioning
+      // stays on the signed-in Supabase path only.
+      if (authIsDisabled()) return;
+      void Promise.resolve(supabase.rpc("claim_workspace_invite")).finally(() => {
+        void provisionWorkspace();
+      });
+    };
+
+    let settled = false;
     supabase.auth.getSession()
       .then(({ data }) => {
         if (cancelled) return;
-        setSession(data.session);
-        if (data.session) {
-          void supabase.rpc("claim_workspace_invite").finally(() => {
-            void provisionWorkspace();
-          });
-        } else clearTenantIdCache();
+        settled = true;
+        apply(data.session);
       })
       .catch(() => {
-        if (!cancelled) setSession(null);
+        if (!cancelled) {
+          settled = true;
+          setSession(null);
+          setLoading(false);
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
         window.clearTimeout(timeout);
       });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setLoading(false);
-      if (session) void provisionWorkspace();
-      else clearTenantIdCache();
+      if (cancelled) return;
+      // Ignore an empty event that arrives before getSession, so a saved
+      // session does not flash the login page.
+      if (!settled && !session) return;
+      settled = true;
+      apply(session);
     });
     return () => {
       cancelled = true;
@@ -71,6 +83,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const signOut = async () => {
     clearTenantIdCache();
+    setSession(null);
     await supabase.auth.signOut();
   };
 

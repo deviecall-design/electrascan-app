@@ -48,7 +48,7 @@ describe("beta scans route", () => {
     const res = mockRes();
     const req = {
       method: "GET",
-      headers: { "x-real-ip": "203.0.113.10" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.10" },
       url: "/api/beta/scans?id=11111111-1111-4111-8111-111111111111",
     };
     Object.defineProperty(req, "query", {
@@ -74,7 +74,7 @@ describe("beta scans route", () => {
     const rejected = mockRes();
     await scans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.11", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.11", "content-type": "application/json" },
       url: "/api/beta/scans",
       body: { file_name: "switchboard.docx" },
     }, rejected);
@@ -85,7 +85,7 @@ describe("beta scans route", () => {
     const saved = mockRes();
     await scans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.11", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.11", "content-type": "application/json" },
       url: "/api/beta/scans",
       body: { file_name: "../../secret/level-1.PDF" },
     }, saved);
@@ -97,7 +97,7 @@ describe("beta scans route", () => {
     const tooBig = mockRes();
     await scans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.12", "content-length": "2000000", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.12", "content-length": "2000000", "content-type": "application/json" },
       url: "/api/beta/scans",
       body: { file_name: "plan.pdf" },
     }, tooBig);
@@ -107,7 +107,7 @@ describe("beta scans route", () => {
     const rawFile = mockRes();
     await scans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.12", "content-type": "application/pdf" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.12", "content-type": "application/pdf" },
       url: "/api/beta/scans",
       body: "%PDF",
     }, rawFile);
@@ -117,7 +117,7 @@ describe("beta scans route", () => {
     const broken = mockRes();
     await scans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.12", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.12", "content-type": "application/json" },
       url: "/api/beta/scans",
       body: "{",
     }, broken);
@@ -129,7 +129,7 @@ describe("beta scans route", () => {
     const res = mockRes();
     await scans({
       method: "GET",
-      headers: { "x-real-ip": "203.0.113.13" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.13" },
       url: "http://[",
     }, res);
     expect(res.statusCode).toBe(400);
@@ -143,7 +143,7 @@ describe("beta scans route", () => {
       last = mockRes();
       await scans({
         method: "GET",
-        headers: { "x-real-ip": "203.0.113.14" },
+        headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.14" },
         url: "/api/beta/scans",
       }, last);
     }
@@ -154,7 +154,7 @@ describe("beta scans route", () => {
     const other = mockRes();
     await scans({
       method: "GET",
-      headers: { "x-forwarded-for": "198.51.100.8, 10.0.0.1" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-forwarded-for": "198.51.100.8, 10.0.0.1" },
       url: "/api/beta/scans",
     }, other);
     expect(other.statusCode).toBe(200);

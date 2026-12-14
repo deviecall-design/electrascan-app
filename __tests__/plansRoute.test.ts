@@ -69,7 +69,7 @@ describe("beta plans route", () => {
     const res = mockRes();
     await plans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.20", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.20", "content-type": "application/json" },
       url: `/api/beta/plans?id=${SCAN}`,
       body: { fileName: "level-1.pdf", byteLength: 1200 },
     }, res);
@@ -91,7 +91,7 @@ describe("beta plans route", () => {
     const res = mockRes();
     await plans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.21", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.21", "content-type": "application/json" },
       url: `/api/beta/plans?id=${SCAN}`,
       body: { fileName: "level-1.pdf", byteLength: 10 },
     }, res);
@@ -113,7 +113,7 @@ describe("beta plans route", () => {
     const res = mockRes();
     await plans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.22", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.22", "content-type": "application/json" },
       url: `/api/beta/plans?id=${SCAN}`,
       body: { commit: true, fileName: "level-1.pdf" },
     }, res);
@@ -138,7 +138,7 @@ describe("beta plans route", () => {
     const res = mockRes();
     await plans({
       method: "GET",
-      headers: { "x-real-ip": "203.0.113.23" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.23" },
       url: `/api/beta/plans?id=${SCAN}`,
     }, res);
     expect(res.statusCode).toBe(200);
@@ -155,7 +155,7 @@ describe("beta plans route", () => {
     const res = mockRes();
     await plans({
       method: "POST",
-      headers: { "x-real-ip": "203.0.113.24", "content-type": "application/json" },
+      headers: { authorization: "Bearer signed-in-test-token", "x-real-ip": "203.0.113.24", "content-type": "application/json" },
       url: `/api/beta/plans?id=${SCAN}`,
       body: { fileName: "level-1.pdf", byteLength: 50 * 1024 * 1024 + 1 },
     }, res);

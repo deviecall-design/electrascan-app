@@ -1,9 +1,9 @@
 /**
  * Runtime switch for the Vesh beta.
  *
- * Login and tenant invites stay in the repo. While this is true they are
- * not used: the app opens in the Vesh Electrical workspace and reads and
- * writes go through /api/beta/* with the service role.
+ * Login stays required either way. While this is true, a signed-in session
+ * reads and writes through /api/beta/* with the service role. Signed-out
+ * visitors are sent to /login and those routes return 401.
  *
  * The source of truth is GET /api/config (AUTH_DISABLED on the server).
  * Unset means beta on. Tests stay on the signed-in Supabase path.

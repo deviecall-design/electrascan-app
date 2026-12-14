@@ -32,7 +32,7 @@ describe("beta invites", () => {
       message: "Could not find the table 'public.tenant_invites' in the schema cache",
     }), { status: 404 })));
     const res = mockRes();
-    await invites({ method: "GET", url: "/api/beta/invites", headers: {} }, res);
+    await invites({ method: "GET", url: "/api/beta/invites", headers: { authorization: "Bearer signed-in-test-token" } }, res);
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ data: [], stored: "unavailable" });
   });
@@ -44,7 +44,7 @@ describe("beta invites", () => {
     await invites({
       method: "POST",
       url: "/api/beta/invites",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       body: { email: "not-an-email", role: "director" },
     }, res);
     expect(res.statusCode).toBe(400);
