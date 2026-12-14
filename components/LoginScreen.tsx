@@ -1,20 +1,21 @@
-import React, { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../services/supabaseClient';
+import React, { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext";
+import { supabase } from "../services/supabaseClient";
+import { authErrorCopy } from "../lib/authError";
+import { safeNextPath } from "../lib/safeNext";
+import ElectraScanMark from "./desktop/ElectraScanMark";
+import { C, FONT } from "./desktop/tokens";
 
-const C = {
-  bg: '#f8fafc', navy: '#ffffff', card: '#ffffff',
-  blue: '#1f56e6', text: '#0f172a', muted: '#64748b',
-  border: '#e2e8f0', red: '#e11d48', green: '#059669',
-};
-
-type Mode = 'signin' | 'reset';
+type Mode = "signin" | "reset";
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
-  const [mode, setMode] = useState<Mode>('signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [params] = useSearchParams();
+  const returning = safeNextPath(params.get("next"), "") !== "";
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
@@ -23,172 +24,293 @@ export default function LoginScreen() {
     setMode(next);
     setError(null);
     setResetSent(false);
+    setLoading(false);
   };
 
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSignIn = async (event: React.FormEvent) => {
+    event.preventDefault();
     setLoading(true);
     setError(null);
-    const { error } = await signIn(email, password);
-    if (error) {
-      setError(error);
+    try {
+      const { error: signInError } = await signIn(email, password);
+      if (signInError) {
+        setError(authErrorCopy(signInError));
+        setLoading(false);
+      }
+    } catch (err) {
+      setError(authErrorCopy(err instanceof Error ? err.message : "failed to fetch"));
       setLoading(false);
     }
   };
 
-  const handleReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email) { setError('Enter your email address above.'); return; }
+  const handleReset = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!email) {
+      setError("Enter your email address.");
+      return;
+    }
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}${window.location.pathname}`,
-    });
-    setLoading(false);
-    if (error) {
-      setError(error.message);
-    } else {
-      setResetSent(true);
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/login`,
+      });
+      setLoading(false);
+      if (resetError) setError(authErrorCopy(resetError.message));
+      else setResetSent(true);
+    } catch (err) {
+      setLoading(false);
+      setError(authErrorCopy(err instanceof Error ? err.message : "failed to fetch"));
     }
   };
 
+  const submitLabel = loading
+    ? (mode === "signin" ? "Signing in…" : "Sending…")
+    : (mode === "signin" ? "Sign in" : "Send reset link");
+
   return (
-    <div style={{
-      height: '100vh', background: C.bg, display: 'flex',
-      flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      padding: '32px 20px', fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif',
-    }}>
-      {/* Logo */}
-      <div style={{ marginBottom: 8, fontSize: 32, fontWeight: 800, letterSpacing: '-0.03em' }}>
-        <span style={{ color: C.blue }}>Electra</span>
-        <span style={{ color: C.text }}>Scan</span>
-      </div>
-      <div style={{ fontSize: 13, color: C.muted, marginBottom: 40 }}>
-        {mode === 'signin' ? 'Sign in to your workspace' : 'Reset your password'}
-      </div>
+    <div className="login-page">
+      <style>{LOGIN_CSS}</style>
+      <section className="login-brand" aria-label="ElectraScan">
+        <ElectraScanMark size={40} onDark />
+        <h1>Estimates, jobs, and claims stay in the workspace.</h1>
+        <p>Sign in to open the page you asked for. Prices and job names are not shown until then.</p>
+      </section>
 
-      {/* Card */}
-      <form
-        onSubmit={mode === 'signin' ? handleSignIn : handleReset}
-        style={{
-          background: C.navy, border: `1px solid ${C.border}`,
-          borderRadius: 20, padding: '32px 28px', width: '100%', maxWidth: 380,
-        }}
-      >
-        {/* Email — shown in both modes */}
-        <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-            Email
-          </label>
-          <input
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            required
-            style={{
-              width: '100%', background: C.card, border: `1px solid ${C.border}`,
-              borderRadius: 10, padding: '12px 14px', fontSize: 14,
-              color: C.text, outline: 'none', boxSizing: 'border-box',
-            }}
-          />
-        </div>
+      <main className="login-main">
+        <form className="login-card" onSubmit={mode === "signin" ? handleSignIn : handleReset} noValidate={false}>
+          <h2>{mode === "signin" ? "Sign in" : "Reset your password"}</h2>
+          <p className="login-lead">
+            {mode === "signin"
+              ? "Use the email and password for your ElectraScan workspace."
+              : "We will email you a link to choose a new password."}
+          </p>
+          {returning && mode === "signin" && (
+            <p className="login-return" role="status">Sign in to continue to the page you asked for.</p>
+          )}
 
-        {/* Password — sign-in only */}
-        {mode === 'signin' && (
-          <div style={{ marginBottom: 8 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: C.muted, marginBottom: 6, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-              Password
-            </label>
+          <div className="login-field">
+            <div className="login-label-row">
+              <label htmlFor="sign-in-email">Email</label>
+              {mode === "reset" && (
+                <button type="button" className="login-text" onClick={() => switchMode("signin")}>
+                  Back to sign in
+                </button>
+              )}
+            </div>
             <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
+              id="sign-in-email"
+              className="login-input"
+              type="email"
+              name="email"
+              autoComplete="email"
+              autoFocus
+              inputMode="email"
+              value={email}
+              onChange={event => setEmail(event.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby="sign-in-notice"
               required
-              style={{
-                width: '100%', background: C.card, border: `1px solid ${C.border}`,
-                borderRadius: 10, padding: '12px 14px', fontSize: 14,
-                color: C.text, outline: 'none', boxSizing: 'border-box',
-              }}
             />
           </div>
-        )}
 
-        {/* Forgot password link */}
-        {mode === 'signin' && (
-          <div style={{ textAlign: 'right', marginBottom: 20 }}>
-            <button
-              type="button"
-              onClick={() => switchMode('reset')}
-              style={{ background: 'none', border: 'none', color: C.muted, fontSize: 12, cursor: 'pointer', padding: 0 }}
-            >
-              Forgot password?
+          <div className="login-field" hidden={mode !== "signin"}>
+            <div className="login-label-row">
+              <label htmlFor="sign-in-password">Password</label>
+              <button type="button" className="login-text" onClick={() => switchMode("reset")}>
+                Forgot password?
+              </button>
+            </div>
+            <input
+              id="sign-in-password"
+              className="login-input"
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={event => setPassword(event.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby="sign-in-notice"
+              required={mode === "signin"}
+              tabIndex={mode === "signin" ? 0 : -1}
+            />
+          </div>
+
+          <div id="sign-in-notice" className="login-notice" aria-live="assertive">
+            {error && <p role="alert">{error}</p>}
+            {!error && resetSent && (
+              <p role="status">Reset link sent to {email}. Check your inbox and follow the link.</p>
+            )}
+          </div>
+
+          {!resetSent && (
+            <button className="login-submit" type="submit" disabled={loading} aria-busy={loading}>
+              {submitLabel}
             </button>
-          </div>
-        )}
-
-        {/* Reset mode hint */}
-        {mode === 'reset' && !resetSent && (
-          <div style={{ fontSize: 12, color: C.muted, marginBottom: 20, lineHeight: 1.55 }}>
-            We'll send a reset link to that address. Check your inbox — it may take a minute.
-          </div>
-        )}
-
-        {/* Error */}
-        {error && (
-          <div style={{
-            background: `${C.red}18`, border: `1px solid ${C.red}55`,
-            borderRadius: 8, padding: '10px 12px', marginBottom: 16,
-            fontSize: 13, color: C.red,
-          }}>
-            {error}
-          </div>
-        )}
-
-        {/* Reset success */}
-        {resetSent ? (
-          <div style={{
-            background: `${C.green}18`, border: `1px solid ${C.green}55`,
-            borderRadius: 8, padding: '12px 14px', marginBottom: 16,
-            fontSize: 13, color: C.green, lineHeight: 1.55,
-          }}>
-            Reset link sent to <strong>{email}</strong>. Check your inbox and follow the link to set a new password.
-          </div>
-        ) : (
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              width: '100%', background: loading ? C.border : C.blue,
-              border: 'none', borderRadius: 12, padding: '14px',
-              fontSize: 15, fontWeight: 700, color: '#fff',
-              cursor: loading ? 'not-allowed' : 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              boxSizing: 'border-box',
-            }}
-          >
-            {loading ? (
-              <><span style={{ display: 'inline-block', width: 16, height: 16, border: '2px solid #ffffff55', borderTopColor: '#fff', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} /> {mode === 'signin' ? 'Signing in...' : 'Sending...'}</>
-            ) : mode === 'signin' ? 'Sign in' : 'Send reset link'}
-          </button>
-        )}
-
-        {/* Back to sign in */}
-        {mode === 'reset' && (
-          <div style={{ textAlign: 'center', marginTop: 18 }}>
-            <button
-              type="button"
-              onClick={() => switchMode('signin')}
-              style={{ background: 'none', border: 'none', color: C.muted, fontSize: 12, cursor: 'pointer', padding: 0 }}
-            >
-              ← Back to sign in
-            </button>
-          </div>
-        )}
-      </form>
-
-      {/* Spin keyframe is already declared in App.tsx CSS */}
+          )}
+        </form>
+      </main>
     </div>
   );
 }
+
+const LOGIN_CSS = `
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: ${C.bg};
+  color: ${C.text};
+  font-family: ${FONT.body};
+}
+.login-brand {
+  background: ${C.sidebar};
+  color: #fff;
+  padding: 16px 20px 18px;
+}
+.login-brand h1 {
+  margin: 12px 0 6px;
+  font-family: ${FONT.heading};
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 700;
+  max-width: 22ch;
+}
+.login-brand p {
+  margin: 0;
+  max-width: 36ch;
+  color: #cbd5e1;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.login-main {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12px 16px 20px;
+}
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  background: ${C.bgCard};
+  border: 1px solid ${C.border};
+  border-radius: 16px;
+  padding: 16px 16px 14px;
+  box-sizing: border-box;
+}
+.login-card h2 {
+  margin: 0;
+  font-family: ${FONT.heading};
+  font-size: 22px;
+  font-weight: 700;
+}
+.login-lead, .login-return {
+  margin: 8px 0 0;
+  color: ${C.textMuted};
+  font-size: 14px;
+  line-height: 1.45;
+}
+.login-return { color: ${C.text}; }
+.login-field { margin-top: 16px; }
+.login-field[hidden] { display: none; }
+.login-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.login-field label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: ${C.text};
+}
+.login-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid ${C.border};
+  background: #fff;
+  color: ${C.text};
+  font: 16px/1.3 ${FONT.body};
+}
+.login-input:focus {
+  outline: 2px solid ${C.blue};
+  outline-offset: 2px;
+  border-color: ${C.blue};
+}
+.login-notice {
+  min-height: 40px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+}
+.login-notice p {
+  margin: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.login-notice [role="alert"] {
+  background: ${C.redSoft};
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+}
+.login-notice [role="status"] {
+  background: ${C.greenSoft};
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+.login-text {
+  min-height: 44px;
+  margin: -6px 0;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: ${C.blue};
+  font: 600 14px/1 ${FONT.heading};
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.login-text:focus-visible, .login-submit:focus-visible {
+  outline: 2px solid ${C.blue};
+  outline-offset: 2px;
+}
+.login-submit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: ${C.blue};
+  color: #fff;
+  font: 700 16px/1 ${FONT.heading};
+  cursor: pointer;
+}
+.login-submit:disabled {
+  cursor: progress;
+  opacity: 0.72;
+}
+@media (min-width: 960px) {
+  .login-page { flex-direction: row; min-height: 100vh; }
+  .login-brand {
+    width: 440px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 48px;
+  }
+  .login-brand h1 { margin: 28px 0 8px; font-size: 36px; max-width: 16ch; }
+  .login-main { align-items: center; padding: 48px; }
+  .login-card { padding: 28px 28px 24px; }
+}
+`;

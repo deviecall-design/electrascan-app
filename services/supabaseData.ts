@@ -71,12 +71,24 @@ export interface CompanyProfileRow {
 
 // ─── Fetch functions ────────────────────────────────────────────────────
 
+async function betaAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function betaJson(path: string, init?: RequestInit) {
   let res: Response;
   try {
+    const authHeaders = await betaAuthHeaders();
     res = await fetch(path, {
       ...init,
       headers: {
+        ...authHeaders,
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
         ...(init?.headers || {}),
       },

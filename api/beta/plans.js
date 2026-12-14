@@ -150,7 +150,7 @@ async function loadScan(scanId) {
 }
 
 async function handle(req, res) {
-  if (!requireBeta(res)) return;
+  if (!(await requireBeta(req, res))) return;
   const limit = rateLimit(`plan:${clientIp(req)}`, { limit: 30, windowMs: 10_000 });
   if (!limit.ok) {
     res.setHeader("Retry-After", String(limit.retryAfter));

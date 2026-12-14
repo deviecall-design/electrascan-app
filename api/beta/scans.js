@@ -167,7 +167,7 @@ function fail(res, status, error) {
 }
 
 async function handle(req, res) {
-  if (!requireBeta(res)) return;
+  if (!(await requireBeta(req, res))) return;
 
   const limit = rateLimit(clientIp(req), { limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS });
   if (!limit.ok) {

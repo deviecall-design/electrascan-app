@@ -8,6 +8,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { supabase } from "../../services/supabaseClient";
+import { clearTenantIdCache } from "../../lib/tenants";
+import { holdLoginRedirect } from "../../lib/signOutNav";
 import RouteErrorBoundary from "../RouteErrorBoundary";
 import { authIsDisabled } from "../../lib/authMode";
 import {
@@ -21,6 +24,7 @@ import {
   FolderKanban,
   Briefcase,
   Bell,
+  LogOut,
   Plus,
   Search,
   Menu,
@@ -190,7 +194,8 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
         </div>
       ))}
 
-      <div style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 12, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.05)", padding: 12 }}>
+      <div style={{ marginTop: "auto" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.05)", padding: 12 }}>
         <div
           style={{
             width: 36,
@@ -225,6 +230,38 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
             </Link>
           )}
         </div>
+      </div>
+      <button
+        type="button"
+        className="es-sign-out"
+        onClick={() => {
+          onNavigate();
+          holdLoginRedirect();
+          clearTenantIdCache();
+          void supabase.auth.signOut().finally(() => {
+            navigate("/login", { replace: true });
+          });
+        }}
+        style={{
+          marginTop: 8,
+          width: "100%",
+          minHeight: 44,
+          borderRadius: 12,
+          border: "1px solid rgba(255,255,255,0.16)",
+          background: "transparent",
+          color: "#fff",
+          fontFamily: FONT.heading,
+          fontSize: 14,
+          fontWeight: 600,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+        }}
+      >
+        <LogOut size={16} aria-hidden="true" />
+        Sign out
+      </button>
       </div>
     </div>
   );

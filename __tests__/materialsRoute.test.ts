@@ -32,7 +32,7 @@ describe("materials route", () => {
     const res = mockRes();
     await materials({
       method: "POST",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/materials",
       body: {
         job_name: "Harbour",
@@ -60,7 +60,7 @@ describe("materials route", () => {
     const res = mockRes();
     await materials({
       method: "PATCH",
-      headers: {},
+      headers: { authorization: "Bearer signed-in-test-token" },
       url: "/api/beta/materials?id=11111111-1111-4111-8111-111111111111",
       query: { id: "11111111-1111-4111-8111-111111111111" },
       body: { status: "sent", lines: [] },

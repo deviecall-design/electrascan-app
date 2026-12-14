@@ -52,7 +52,7 @@ function queryValue(req, key) {
 }
 
 export default async function handler(req, res) {
-  if (!requireBeta(res)) return;
+  if (!(await requireBeta(req, res))) return;
 
   if (req.method === "GET") {
     const estimateRef = queryValue(req, "estimate_ref");
