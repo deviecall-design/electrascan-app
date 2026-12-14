@@ -90,7 +90,14 @@ export default function LoginScreen() {
           )}
 
           <div className="login-field">
-            <label htmlFor="sign-in-email">Email</label>
+            <div className="login-label-row">
+              <label htmlFor="sign-in-email">Email</label>
+              {mode === "reset" && (
+                <button type="button" className="login-text" onClick={() => switchMode("signin")}>
+                  Back to sign in
+                </button>
+              )}
+            </div>
             <input
               id="sign-in-email"
               className="login-input"
@@ -108,7 +115,12 @@ export default function LoginScreen() {
           </div>
 
           <div className="login-field" hidden={mode !== "signin"}>
-            <label htmlFor="sign-in-password">Password</label>
+            <div className="login-label-row">
+              <label htmlFor="sign-in-password">Password</label>
+              <button type="button" className="login-text" onClick={() => switchMode("reset")}>
+                Forgot password?
+              </button>
+            </div>
             <input
               id="sign-in-password"
               className="login-input"
@@ -128,19 +140,6 @@ export default function LoginScreen() {
             {error && <p role="alert">{error}</p>}
             {!error && resetSent && (
               <p role="status">Reset link sent to {email}. Check your inbox and follow the link.</p>
-            )}
-          </div>
-
-          <div className="login-actions">
-            {mode === "signin" && (
-              <button type="button" className="login-text" onClick={() => switchMode("reset")}>
-                Forgot password?
-              </button>
-            )}
-            {mode === "reset" && (
-              <button type="button" className="login-text" onClick={() => switchMode("signin")}>
-                Back to sign in
-              </button>
             )}
           </div>
 
@@ -215,9 +214,16 @@ const LOGIN_CSS = `
 .login-return { color: ${C.text}; }
 .login-field { margin-top: 16px; }
 .login-field[hidden] { display: none; }
-.login-field label {
-  display: block;
+.login-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
   margin-bottom: 6px;
+}
+.login-field label {
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
   color: ${C.text};
@@ -239,15 +245,19 @@ const LOGIN_CSS = `
   border-color: ${C.blue};
 }
 .login-notice {
-  min-height: 48px;
-  margin-top: 8px;
+  min-height: 40px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
 }
 .login-notice p {
   margin: 0;
-  padding: 10px 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
   border-radius: 10px;
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 .login-notice [role="alert"] {
   background: ${C.redSoft};
@@ -259,20 +269,16 @@ const LOGIN_CSS = `
   color: #065f46;
   border: 1px solid #a7f3d0;
 }
-.login-actions {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
 .login-text {
   min-height: 44px;
-  padding: 0 4px;
+  margin: -6px 0;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   color: ${C.blue};
   font: 600 14px/1 ${FONT.heading};
   cursor: pointer;
+  flex-shrink: 0;
 }
 .login-text:focus-visible, .login-submit:focus-visible {
   outline: 2px solid ${C.blue};
@@ -306,6 +312,5 @@ const LOGIN_CSS = `
   .login-brand h1 { margin: 28px 0 8px; font-size: 36px; max-width: 16ch; }
   .login-main { align-items: center; padding: 48px; }
   .login-card { padding: 28px 28px 24px; }
-  .login-notice { min-height: 64px; }
 }
 `;
