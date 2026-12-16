@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, Check, Plus } from "lucide-react";
 import { C, FONT, RADIUS } from "./tokens";
 import { Card } from "../ui/anthropic";
 import { GhostButton, PrimaryButton } from "../ui/anthropic/Button";
@@ -37,6 +37,7 @@ import { applyMeasuredMatches } from "../../lib/symbolMatch/apply";
 import type { SampleBox, SymbolHit } from "../../lib/symbolMatch/types";
 import { matchSymbols } from "../../utils/symbolMatchController";
 import { isPdfFile } from "../../lib/planPage";
+import { publicScanFailure } from "../../lib/scanFailure";
 
 /** Slate that stays above 4.5:1 for white symbol text when a hit is rejected. */
 const REJECTED_MARK = "#475569";
@@ -53,6 +54,8 @@ export default function TakeoffWorkspace({
   onNext,
   onBack,
   showContinue = true,
+  saveError = null,
+  onRetrySave,
 }: {
   items: StoredDetectedItem[];
   file: File | null;
@@ -65,6 +68,9 @@ export default function TakeoffWorkspace({
   onNext?: () => void;
   onBack?: () => void;
   showContinue?: boolean;
+  /** Persisted takeoff write failed. Shown beside the lines, not only above the page. */
+  saveError?: string | null;
+  onRetrySave?: () => void;
 }) {
   const [rates, setRates] = useState<RateRow[]>([]);
   const [ratesState, setRatesState] = useState<"loading" | "ready" | "unavailable">("loading");
@@ -83,6 +89,7 @@ export default function TakeoffWorkspace({
   const [matchTarget, setMatchTarget] = useState("new:gpo");
   const [actorRole, setActorRole] = useState("member");
   const [gateNote, setGateNote] = useState<string | null>(null);
+  const [rowBlock, setRowBlock] = useState<{ id: number; message: string } | null>(null);
   const drawRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const planPageRef = useRef(0);
   const planRef = useRef<HTMLDivElement>(null);
@@ -187,9 +194,14 @@ export default function TakeoffWorkspace({
   function confirmItem(id: number) {
     const result = confirmTakeoffItem(priced, id, actorRole);
     if (!result.allowed) {
-      setGateNote("A director or office admin approves measured counts.");
+      const message = result.reason === "approval"
+        ? "A director or office admin approves measured counts."
+        : "This line could not be confirmed. Refresh the takeoff and try again.";
+      setRowBlock({ id, message });
+      setGateNote(result.reason === "approval" ? message : null);
       return;
     }
+    setRowBlock(current => (current?.id === id ? null : current));
     setGateNote(null);
     commit(result.items);
   }
@@ -512,15 +524,7 @@ export default function TakeoffWorkspace({
       )}
       {selected && (
         <div className="es-plan-actions">
-          <button
-            type="button"
-            aria-label={selected.measured && selected.countApproval !== "approved" && !approver ? `Pending approval for ${selected.desc}` : `Confirm ${selected.desc} on the plan`}
-            disabled={Boolean(selected.measured && selected.countApproval !== "approved" && !approver)}
-            onClick={() => confirmItem(selected.id)}
-            style={{ ...actionStyle(C.orange), opacity: selected.measured && selected.countApproval !== "approved" && !approver ? 0.55 : 1 }}
-          >
-            {selected.measured && selected.countApproval !== "approved" ? (approver ? "Approve count" : "Pending approval") : "Confirm"}
-          </button>
+          <LineConfirm item={selected} approver={approver} place="on the plan" onConfirm={confirmItem} />
           <button type="button" aria-label={`Reject ${selected.desc} on the plan`} onClick={() => commit(setStatus(priced, selected.id, "rejected"))} style={actionStyle(C.textMuted, true)}>Reject</button>
         </div>
       )}
@@ -563,6 +567,19 @@ export default function TakeoffWorkspace({
             {pendingMeasured} measured {pendingMeasured === 1 ? "count is" : "counts are"} waiting for a director or office admin.
             {gateNote ? ` ${gateNote}` : ""}
           </p>
+        )}
+        {saveError && (
+          <div role="alert" style={{ margin: "0 0 12px", padding: 12, borderRadius: 10, background: C.redSoft, border: `1px solid ${C.red}` }}>
+            <div style={{ fontWeight: 700, color: C.red }}>This confirmation was not saved.</div>
+            <p style={{ margin: "6px 0 0", color: C.text, fontSize: 13 }}>
+              {publicScanFailure(saveError, "This takeoff could not be saved. Try again in a moment.")}
+            </p>
+            {onRetrySave && (
+              <button type="button" onClick={onRetrySave} style={{ ...actionStyle(C.orange), marginTop: 8 }}>
+                Try saving again
+              </button>
+            )}
+          </div>
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
           {GROUP_ORDER.filter(id => id !== "other").map(id => (
@@ -711,19 +728,14 @@ export default function TakeoffWorkspace({
                       </label>
                     </div>
                     <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-                      <button
-                        type="button"
-                        aria-label={item.measured && item.countApproval !== "approved" && !approver ? `Pending approval for ${item.desc}` : `Confirm ${item.desc}`}
-                        disabled={Boolean(item.measured && item.countApproval !== "approved" && !approver)}
-                        onClick={() => confirmItem(item.id)}
-                        style={{ ...actionStyle(C.orange), opacity: item.measured && item.countApproval !== "approved" && !approver ? 0.55 : 1 }}
-                      >
-                        {item.measured && item.countApproval !== "approved" ? (approver ? "Approve count" : "Pending approval") : "Confirm"}
-                      </button>
+                      <LineConfirm item={item} approver={approver} onConfirm={confirmItem} />
                       <button type="button" aria-label={`Reject ${item.desc}`} onClick={() => commit(setStatus(priced, item.id, "rejected"))} style={actionStyle(C.textMuted, true)}>
                         Reject
                       </button>
                     </div>
+                    {rowBlock?.id === item.id && (
+                      <p role="alert" style={{ margin: "8px 0 0", color: C.red, fontSize: 13 }}>{rowBlock.message}</p>
+                    )}
                   </div>
                 );
               })}
@@ -864,6 +876,59 @@ function matchBoxStyle(box: { x: number; y: number; w: number; h: number }, colo
     padding: 0,
   };
 }
+
+function LineConfirm({
+  item,
+  approver,
+  onConfirm,
+  place = "",
+}: {
+  item: StoredDetectedItem;
+  approver: boolean;
+  onConfirm: (id: number) => void;
+  place?: string;
+}) {
+  const suffix = place ? ` ${place}` : "";
+  const pending = Boolean(item.measured && item.countApproval !== "approved" && item.status !== "rejected");
+  if (!pending && item.status === "confirmed") {
+    return (
+      <span role="status" aria-label={`${item.desc} confirmed${suffix}`} style={confirmedBadge}>
+        <Check size={16} aria-hidden="true" />
+        Confirmed
+      </span>
+    );
+  }
+  const disabled = pending && !approver;
+  const text = pending ? (approver ? "Approve count" : "Pending approval") : "Confirm";
+  const name = pending
+    ? (approver ? `Approve count for ${item.desc}${suffix}` : `Pending approval for ${item.desc}${suffix}`)
+    : `Confirm ${item.desc}${suffix}`;
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      disabled={disabled}
+      onClick={() => onConfirm(item.id)}
+      style={{ ...actionStyle(C.orange), opacity: disabled ? 0.55 : 1 }}
+    >
+      {text}
+    </button>
+  );
+}
+
+const confirmedBadge: React.CSSProperties = {
+  minHeight: 44,
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  borderRadius: 10,
+  padding: "0 12px",
+  background: C.greenSoft,
+  color: C.green,
+  border: `1px solid ${C.green}`,
+  fontWeight: 700,
+  fontSize: 13,
+};
 
 function actionStyle(color: string, ghost = false): React.CSSProperties {
   return {

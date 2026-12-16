@@ -118,6 +118,16 @@ interface DetectedItem extends ScanQuoteItem {
 }
 
 /** Line total for an item: catalogue price when known, demo rates otherwise. */
+function takeoffSnapshot(items: DetectedItem[]): string {
+  return JSON.stringify(toStored(items).map(item => ({
+    id: item.id,
+    qty: item.qty,
+    desc: item.desc,
+    status: item.status ?? "ai",
+    countApproval: item.countApproval ?? null,
+  })));
+}
+
 function lineTotal(it: DetectedItem): number {
   return qtyRateTotal(it.qty, unitPriceOf(it));
 }
@@ -202,6 +212,9 @@ export default function ScanDetailScreen() {
   const [scanLoading, setScanLoading] = useState(Boolean(id && id !== "new"));
   const skipStageRestore = useRef(false);
   const skipTakeoffSave = useRef(true);
+  const detectedItemsRef = useRef<DetectedItem[]>([]);
+  const localRevision = useRef(0);
+  const keepLocalTakeoff = useRef(false);
   const { data: labelEstimates } = useSupabaseQuery(fetchEstimates);
   const { data: labelScans } = useSupabaseQuery(fetchScans);
   const [labelTick, setLabelTick] = useState(0);
@@ -215,6 +228,7 @@ export default function ScanDetailScreen() {
     setScanLoading(true);
     setLoadError(null);
     let cancelled = false;
+    const revisionAtFetch = localRevision.current;
     fetchScanById(id).then(({ data, error }) => {
       if (cancelled) return;
       if (error || !data) {
@@ -226,8 +240,18 @@ export default function ScanDetailScreen() {
       const row = data as ScanRow;
       setLiveScan(row);
       const restored = readDetectedItems(row.detected_items);
-      if (restored.length) {
+      const restoredItems = restored as DetectedItem[];
+      const editedDuringLoad = localRevision.current !== revisionAtFetch;
+      const localAhead = localRevision.current > 0
+        && takeoffSnapshot(detectedItemsRef.current) !== takeoffSnapshot(restoredItems);
+      const keepLocal = keepLocalTakeoff.current || editedDuringLoad || localAhead;
+      keepLocalTakeoff.current = false;
+      if (keepLocal) {
+        // A confirm landed while this scan was still being created or reloaded.
+        skipTakeoffSave.current = false;
+      } else if (restored.length) {
         skipTakeoffSave.current = true;
+        detectedItemsRef.current = restored as DetectedItem[];
         setDetectedItems(restored as DetectedItem[]);
       }
       const cached = recallScanFile(id);
@@ -428,6 +452,7 @@ export default function ScanDetailScreen() {
         <StepUpload
           onNext={async (items, file) => {
             const nextItems = items ?? [];
+            detectedItemsRef.current = nextItems;
             setDetectedItems(nextItems);
             setSourceFile(file);
             setUploadedName(file.name);
@@ -447,6 +472,18 @@ export default function ScanDetailScreen() {
             if (error || !data?.id) {
               setPersistError(error?.message || "This scan could not be saved.");
               return;
+            }
+            const latest = detectedItemsRef.current;
+            if (takeoffSnapshot(latest) !== takeoffSnapshot(nextItems)) {
+              const stored = toStored(latest);
+              const patched = await updateScan(data.id, {
+                detected_items: stored,
+                items_detected: billableItems(stored).length,
+              });
+              if (patched?.error) {
+                setPersistError(patched.error.message || "This takeoff could not be saved.");
+                keepLocalTakeoff.current = true;
+              }
             }
             rememberScanFile(data.id, file);
             void storePlanFile(data.id, file);
@@ -475,9 +512,14 @@ export default function ScanDetailScreen() {
           marginPct={loadDefaultMargin()}
           minVerifiedPct={minVerifiedPct}
           onChange={next => {
+            const stored = next as DetectedItem[];
+            detectedItemsRef.current = stored;
+            localRevision.current += 1;
             skipTakeoffSave.current = false;
-            setDetectedItems(next as DetectedItem[]);
+            setDetectedItems(stored);
           }}
+          saveError={persistError}
+          onRetrySave={() => { void retrySave(); }}
         />
       )}
       {step === 3 && (
@@ -1379,6 +1421,8 @@ function StepReview({
   marginPct,
   minVerifiedPct,
   onChange,
+  saveError = null,
+  onRetrySave,
 }: {
   onNext: () => void;
   onBack: () => void;
@@ -1390,6 +1434,8 @@ function StepReview({
   marginPct: number;
   minVerifiedPct: number | null;
   onChange: (items: StoredDetectedItem[]) => void;
+  saveError?: string | null;
+  onRetrySave?: () => void;
 }) {
   return (
     <TakeoffWorkspace
@@ -1403,6 +1449,8 @@ function StepReview({
       onChange={onChange}
       onNext={onNext}
       onBack={onBack}
+      saveError={saveError}
+      onRetrySave={onRetrySave}
     />
   );
 }
