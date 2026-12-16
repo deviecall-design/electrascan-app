@@ -4,13 +4,23 @@ import { supabase } from '../services/supabaseClient';
 import { provisionWorkspace } from '../services/supabaseData';
 import { authIsDisabled } from '../lib/authMode';
 import { clearTenantIdCache } from '../lib/tenants';
+import {
+  clearLatchedRecovery,
+  clearLatchedRecoveryError,
+  latchPasswordRecovery,
+  readAuthCallback,
+} from '../lib/authCallback';
 
 interface AuthContextType {
   session: Session | null;
   user: User | null;
   loading: boolean;
+  passwordRecovery: boolean;
+  recoveryError: string | null;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  clearPasswordRecovery: () => void;
+  clearRecoveryError: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -18,6 +28,9 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  // Read the URL during the first render, before the auth client strips the hash.
+  const [passwordRecovery, setPasswordRecovery] = useState(() => readAuthCallback().recovery);
+  const [recoveryError, setRecoveryError] = useState(() => readAuthCallback().error);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,13 +74,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         window.clearTimeout(timeout);
       });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (cancelled) return;
+      if (event === "PASSWORD_RECOVERY") {
+        latchPasswordRecovery();
+        setPasswordRecovery(true);
+        setRecoveryError(null);
+      }
       // Ignore an empty event that arrives before getSession, so a saved
       // session does not flash the login page.
-      if (!settled && !session) return;
+      if (!settled && !nextSession) return;
       settled = true;
-      apply(session);
+      apply(nextSession);
     });
     return () => {
       cancelled = true;
@@ -81,14 +99,36 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { error: error ? error.message : null };
   };
 
+  const clearPasswordRecovery = () => {
+    clearLatchedRecovery();
+    setPasswordRecovery(false);
+  };
+
+  const clearRecoveryError = () => {
+    clearLatchedRecoveryError();
+    setRecoveryError(null);
+  };
+
   const signOut = async () => {
     clearTenantIdCache();
     setSession(null);
+    clearPasswordRecovery();
+    clearRecoveryError();
     await supabase.auth.signOut();
   };
 
   return (
-    <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, signIn, signOut }}>
+    <AuthContext.Provider value={{
+      session,
+      user: session?.user ?? null,
+      loading,
+      passwordRecovery,
+      recoveryError,
+      signIn,
+      signOut,
+      clearPasswordRecovery,
+      clearRecoveryError,
+    }}>
       {children}
     </AuthContext.Provider>
   );
