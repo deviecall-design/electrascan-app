@@ -7,7 +7,7 @@ import {
   isMissingSymbolCountTable,
   persistSymbolCounts,
   SYMBOL_COUNTS_MIGRATION,
-} from "../../lib/symbolReferenceCache.ts";
+} from "./symbolCountsCore.js";
 
 let loggedMissingTable = false;
 
