@@ -24,19 +24,17 @@
  * bookmarkable URLs, and typed params for free.
  */
 
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
+import React, { lazy, Suspense, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import DesktopShell from "./components/desktop/DesktopShell";
 import JobFrame from "./components/desktop/JobFrame";
 import LazyOutlet, { RouteFallback } from "./components/LazyOutlet";
+import LoginGate from "./components/LoginGate";
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
-import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { AuthProvider } from "./contexts/AuthContext";
 import { loadAuthMode } from "./lib/authMode";
-import { safeNextPath } from "./lib/safeNext";
-import { takeLoginRedirectHold } from "./lib/signOutNav";
 import RequireAuth from "./components/RequireAuth";
 
-const LoginScreen = lazy(() => import("./components/LoginScreen"));
 const DashboardScreen = lazy(() => import("./screens/DashboardScreen"));
 const DetectionScreen = lazy(() => import("./screens/DetectionScreen"));
 const ScanDetailScreen = lazy(() => import("./screens/ScanDetailScreen"));
@@ -53,34 +51,6 @@ const JobDocumentsTab = lazy(() => import("./screens/JobSections").then(mod => (
 const JobEstimateTab = lazy(() => import("./screens/JobSections").then(mod => ({ default: mod.JobEstimateTab })));
 const JobMilestonesTab = lazy(() => import("./screens/JobSections").then(mod => ({ default: mod.JobMilestonesTab })));
 const JobScopeTab = lazy(() => import("./screens/JobSections").then(mod => ({ default: mod.JobScopeTab })));
-
-function LoginGate() {
-  return <SignedInLoginGate />;
-}
-
-function SignedInLoginGate() {
-  const { session, loading } = useAuth();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const next = safeNextPath(params.get("next"));
-  const holdRedirect = useRef<boolean | null>(null);
-  if (holdRedirect.current === null) holdRedirect.current = takeLoginRedirectHold();
-  useEffect(() => {
-    if (holdRedirect.current) {
-      if (!session) holdRedirect.current = false;
-      return;
-    }
-    if (!loading && session) navigate(next, { replace: true });
-  }, [loading, session, navigate, next]);
-  if (loading) {
-    return (
-      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", color: "#475569" }}>
-        Checking your session…
-      </div>
-    );
-  }
-  return <LoginScreen />;
-}
 
 export default function DesktopApp() {
   const [ready, setReady] = useState(import.meta.env.MODE === "test");

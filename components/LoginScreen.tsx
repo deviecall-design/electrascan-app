@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../services/supabaseClient";
@@ -7,24 +7,56 @@ import { safeNextPath } from "../lib/safeNext";
 import ElectraScanMark from "./desktop/ElectraScanMark";
 import { C, FONT } from "./desktop/tokens";
 
-type Mode = "signin" | "reset";
+type Mode = "signin" | "reset" | "recovery";
+
+function cleanAuthUrl(path: "/login" | "/") {
+  window.history.replaceState(null, "", path);
+}
 
 export default function LoginScreen() {
-  const { signIn } = useAuth();
+  const {
+    signIn,
+    signOut,
+    passwordRecovery,
+    recoveryError,
+    clearPasswordRecovery,
+    clearRecoveryError,
+  } = useAuth();
   const [params] = useSearchParams();
   const returning = safeNextPath(params.get("next"), "") !== "";
-  const [mode, setMode] = useState<Mode>("signin");
+  const [mode, setMode] = useState<Mode>(
+    passwordRecovery ? "recovery" : recoveryError ? "reset" : "signin",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(passwordRecovery ? null : recoveryError);
   const [resetSent, setResetSent] = useState(false);
+
+  useEffect(() => {
+    if (passwordRecovery) {
+      setMode("recovery");
+      setError(null);
+      setResetSent(false);
+      return;
+    }
+    if (recoveryError) {
+      setMode("reset");
+      setError(recoveryError);
+      setResetSent(false);
+      return;
+    }
+    setMode(current => (current === "recovery" ? "signin" : current));
+  }, [passwordRecovery, recoveryError]);
 
   const switchMode = (next: Mode) => {
     setMode(next);
     setError(null);
     setResetSent(false);
     setLoading(false);
+    if (next === "signin") clearRecoveryError();
   };
 
   const handleSignIn = async (event: React.FormEvent) => {
@@ -53,20 +85,76 @@ export default function LoginScreen() {
     setError(null);
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/login`,
+        redirectTo: `${window.location.origin}/login?mode=recovery`,
       });
       setLoading(false);
       if (resetError) setError(authErrorCopy(resetError.message));
-      else setResetSent(true);
+      else {
+        clearRecoveryError();
+        setResetSent(true);
+      }
     } catch (err) {
       setLoading(false);
       setError(authErrorCopy(err instanceof Error ? err.message : "failed to fetch"));
     }
   };
 
+  const handleRecovery = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (newPassword.length < 8) {
+      setError("Use at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Those passwords do not match.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) {
+        setLoading(false);
+        setError(authErrorCopy(updateError.message));
+        return;
+      }
+      cleanAuthUrl(window.location.pathname === "/login" ? "/login" : "/");
+      clearPasswordRecovery();
+      setLoading(false);
+    } catch (err) {
+      setLoading(false);
+      setError(authErrorCopy(err instanceof Error ? err.message : "failed to fetch"));
+    }
+  };
+
+  const handleCancelRecovery = async () => {
+    cleanAuthUrl("/login");
+    clearPasswordRecovery();
+    switchMode("signin");
+    try {
+      await signOut();
+    } catch (err) {
+      setError(authErrorCopy(err instanceof Error ? err.message : "failed to fetch"));
+    }
+  };
+
   const submitLabel = loading
-    ? (mode === "signin" ? "Signing in…" : "Sending…")
-    : (mode === "signin" ? "Sign in" : "Send reset link");
+    ? (mode === "signin" ? "Signing in…" : mode === "recovery" ? "Saving…" : "Sending…")
+    : (mode === "signin" ? "Sign in" : mode === "recovery" ? "Save new password" : "Send reset link");
+
+  const heading = mode === "signin"
+    ? "Sign in"
+    : mode === "recovery"
+      ? "Set a new password"
+      : "Reset your password";
+
+  const lead = mode === "signin"
+    ? "Use the email and password for your ElectraScan workspace."
+    : mode === "recovery"
+      ? "Choose a new password for your ElectraScan workspace. Use at least 8 characters."
+      : "We will email you a link to choose a new password.";
+
+  const onSubmit = mode === "signin" ? handleSignIn : mode === "recovery" ? handleRecovery : handleReset;
 
   return (
     <div className="login-page">
@@ -78,18 +166,14 @@ export default function LoginScreen() {
       </section>
 
       <main className="login-main">
-        <form className="login-card" onSubmit={mode === "signin" ? handleSignIn : handleReset} noValidate={false}>
-          <h2>{mode === "signin" ? "Sign in" : "Reset your password"}</h2>
-          <p className="login-lead">
-            {mode === "signin"
-              ? "Use the email and password for your ElectraScan workspace."
-              : "We will email you a link to choose a new password."}
-          </p>
+        <form className="login-card" onSubmit={onSubmit} noValidate={false}>
+          <h2>{heading}</h2>
+          <p className="login-lead">{lead}</p>
           {returning && mode === "signin" && (
             <p className="login-return" role="status">Sign in to continue to the page you asked for.</p>
           )}
 
-          <div className="login-field">
+          <div className="login-field" hidden={mode === "recovery"}>
             <div className="login-label-row">
               <label htmlFor="sign-in-email">Email</label>
               {mode === "reset" && (
@@ -104,13 +188,14 @@ export default function LoginScreen() {
               type="email"
               name="email"
               autoComplete="email"
-              autoFocus
+              autoFocus={mode !== "recovery"}
               inputMode="email"
               value={email}
               onChange={event => setEmail(event.target.value)}
-              aria-invalid={error ? true : undefined}
+              aria-invalid={error && mode !== "recovery" ? true : undefined}
               aria-describedby="sign-in-notice"
-              required
+              required={mode !== "recovery"}
+              tabIndex={mode === "recovery" ? -1 : 0}
             />
           </div>
 
@@ -129,10 +214,52 @@ export default function LoginScreen() {
               autoComplete="current-password"
               value={password}
               onChange={event => setPassword(event.target.value)}
-              aria-invalid={error ? true : undefined}
+              aria-invalid={error && mode === "signin" ? true : undefined}
               aria-describedby="sign-in-notice"
               required={mode === "signin"}
               tabIndex={mode === "signin" ? 0 : -1}
+            />
+          </div>
+
+          <div className="login-field" hidden={mode !== "recovery"}>
+            <div className="login-label-row">
+              <label htmlFor="new-password">New password</label>
+              <button type="button" className="login-text" onClick={handleCancelRecovery}>
+                Cancel and sign out
+              </button>
+            </div>
+            <input
+              id="new-password"
+              className="login-input"
+              type="password"
+              name="new-password"
+              autoComplete="new-password"
+              autoFocus={mode === "recovery"}
+              value={newPassword}
+              onChange={event => setNewPassword(event.target.value)}
+              aria-invalid={error && mode === "recovery" ? true : undefined}
+              aria-describedby="sign-in-notice"
+              required={mode === "recovery"}
+              tabIndex={mode === "recovery" ? 0 : -1}
+            />
+          </div>
+
+          <div className="login-field" hidden={mode !== "recovery"}>
+            <div className="login-label-row">
+              <label htmlFor="confirm-new-password">Confirm new password</label>
+            </div>
+            <input
+              id="confirm-new-password"
+              className="login-input"
+              type="password"
+              name="confirm-new-password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={event => setConfirmPassword(event.target.value)}
+              aria-invalid={error && mode === "recovery" ? true : undefined}
+              aria-describedby="sign-in-notice"
+              required={mode === "recovery"}
+              tabIndex={mode === "recovery" ? 0 : -1}
             />
           </div>
 
@@ -219,6 +346,7 @@ const LOGIN_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
   min-height: 32px;
   margin-bottom: 6px;
 }

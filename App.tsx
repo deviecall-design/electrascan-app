@@ -898,7 +898,7 @@ export default function App() {
     screen === "settings" ||
     screen === "project"; // legacy MOCK_PROJECTS detail screen
 
-  const { session, user, loading: authLoading, signOut } = useAuth();
+  const { session, user, loading: authLoading, signOut, passwordRecovery } = useAuth();
   const { isLicensed, checkingLicense } = useLicense();
 
   // Public marketing route — must render before any auth/license gate below.
@@ -906,7 +906,7 @@ export default function App() {
     return <LandingPage onEnterApp={() => navigate({ name: "dashboard" })} />;
   }
 
-  if (authLoading || (session && checkingLicense)) return (
+  if (authLoading || (session && !passwordRecovery && checkingLicense)) return (
     <div style={{
       height: "100vh", background: "#0A1628", display: "flex",
       alignItems: "center", justifyContent: "center",
@@ -918,7 +918,7 @@ export default function App() {
       }} />
     </div>
   );
-  if (!session) return <LoginScreen />;
+  if (!session || passwordRecovery) return <LoginScreen />;
   if (!isLicensed) return <PendingAccessScreen email={user?.email} onSignOut={signOut} />;
 
 
