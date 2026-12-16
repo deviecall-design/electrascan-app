@@ -29,7 +29,10 @@ function devApiPlugin() {
       server.middlewares.use(async (req: any, res: any, next: Function) => {
         const pathname = (req.url || '').split('?')[0];
         const supplierToken = pathname.startsWith('/api/supplier/') ? decodeURIComponent(pathname.slice('/api/supplier/'.length)) : '';
-        const file = supplierToken ? './api/supplier/[token].js' : devApiRoutes[pathname];
+        const extraDevRoutes: Record<string, string> = {
+          '/api/beta/symbol-counts': './api/beta/symbol-counts.js',
+        };
+        const file = supplierToken ? './api/supplier/[token].js' : (devApiRoutes[pathname] || extraDevRoutes[pathname]);
         if (!file) return next();
         if (supplierToken) req.headers['x-supplier-token'] = supplierToken;
         try {

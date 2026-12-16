@@ -12,6 +12,11 @@ import {
   quotedTotalIncGst,
   WIN_RATE_LOOKBACK_DAYS,
 } from "../lib/estimateMoney";
+import {
+  isMissingSymbolCountTable,
+  persistSymbolCounts,
+  type SymbolCountRow,
+} from "../lib/symbolReferenceCache";
 
 // ─── Row types (mirror the SQL schema) ──────────────────────────────────
 export interface EstimateRow {
@@ -218,6 +223,47 @@ async function tenantForWrite(): Promise<string | null> {
   return getCurrentTenantId();
 }
 
+async function loadLegendLibrary(_tenantId: string): Promise<unknown[]> {
+  const result = await supabase.from("legend_library").select("*").order("id", { ascending: true }).limit(2000);
+  if (result.error) {
+    if (isMissingSymbolCountTable(result.error.message || "")) return [];
+    throw new Error(result.error.message);
+  }
+  return result.data ?? [];
+}
+
+async function writeSymbolCountRows(rows: SymbolCountRow[]) {
+  const { error } = await supabase
+    .from("scan_symbol_counts")
+    .upsert(rows, { onConflict: "scan_id,symbol_key" });
+  if (!error) return { ok: true as const };
+  const message = `${error.message || ""} ${error.code || ""}`;
+  return { ok: false as const, missingTable: isMissingSymbolCountTable(message), error: message };
+}
+
+function scheduleSymbolCounts(
+  saved: { data: { id?: string; tenant_id?: string | null; estimate_ref?: string | null; file_name?: string | null } | null; error: unknown },
+  detectedItems: unknown,
+  tenantFallback?: string | null,
+) {
+  if (authIsDisabled() || detectedItems === undefined) return;
+  void (async () => {
+    const row = saved.data;
+    if (saved.error || !row?.id) return;
+    const tenantId = row.tenant_id || tenantFallback || await getCurrentTenantId();
+    if (!tenantId) return;
+    await persistSymbolCounts({
+      tenantId,
+      scanId: row.id,
+      estimateRef: row.estimate_ref ?? null,
+      drawingFile: row.file_name ?? null,
+      detectedItems,
+      loadLegend: loadLegendLibrary,
+      writeRows: writeSymbolCountRows,
+    });
+  })().catch(() => {});
+}
+
 export async function insertScan(row: Partial<ScanRow> & Pick<ScanRow, "file_name">) {
   if (authIsDisabled()) {
     return betaJson("/api/beta/scans", {
@@ -236,7 +282,7 @@ export async function insertScan(row: Partial<ScanRow> & Pick<ScanRow, "file_nam
   }
   const tenantId = await tenantForWrite();
   if (!tenantId) return { data: null, error: NO_WORKSPACE };
-  return supabase
+  const saved = await supabase
     .from("scans")
     .insert([{
       file_name: row.file_name,
@@ -251,6 +297,8 @@ export async function insertScan(row: Partial<ScanRow> & Pick<ScanRow, "file_nam
     }])
     .select()
     .single();
+  scheduleSymbolCounts(saved, row.detected_items ?? [], tenantId);
+  return saved;
 }
 
 export async function updateScan(id: string, updates: Partial<ScanRow>) {
@@ -260,7 +308,9 @@ export async function updateScan(id: string, updates: Partial<ScanRow>) {
       body: JSON.stringify(updates),
     });
   }
-  return supabase.from("scans").update(updates).eq("id", id).select().single();
+  const saved = await supabase.from("scans").update(updates).eq("id", id).select().single();
+  if (updates.detected_items !== undefined) scheduleSymbolCounts(saved, updates.detected_items);
+  return saved;
 }
 
 export async function upsertRate(row: Omit<RateRow, "id" | "synced_at">) {

@@ -17,6 +17,7 @@ import {
   updateVesh,
 } from "../_lib/veshAdmin.js";
 import { clientIp, rateLimit } from "../_lib/rateLimit.js";
+import { queueScanSymbolCounts } from "../_lib/symbolCounts.js";
 
 const MAX_BODY = 1_500_000;
 const ALLOWED_EXT = new Set(["pdf", "png"]);
@@ -224,6 +225,12 @@ async function handle(req, res) {
         sendResult(res, saved.ok ? { ok: false, status: 502, error: "Scan was not saved." } : saved, { data: null });
         return;
       }
+      await queueScanSymbolCounts({
+        id: row.id,
+        tenant_id: row.tenant_id,
+        estimate_ref: row.estimate_ref ?? parsed.row.estimate_ref ?? null,
+        file_name: row.file_name ?? parsed.row.file_name ?? null,
+      }, parsed.row.detected_items);
       sendResult(res, saved, { data: row });
       return;
     }
@@ -261,6 +268,12 @@ async function handle(req, res) {
       fail(res, 404, "Scan not found.");
       return;
     }
+    await queueScanSymbolCounts({
+      id: row.id,
+      tenant_id: row.tenant_id,
+      estimate_ref: row.estimate_ref ?? parsed.row.estimate_ref ?? null,
+      file_name: row.file_name ?? parsed.row.file_name ?? null,
+    }, parsed.row.detected_items);
     sendResult(res, saved, { data: row });
     return;
   }

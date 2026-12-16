@@ -7,6 +7,7 @@ import materials from "../api/beta/materials.js";
 import invites from "../api/beta/invites.js";
 import settings from "../api/beta/settings.js";
 import plans from "../api/beta/plans.js";
+import symbolCounts from "../api/beta/symbol-counts.js";
 import supplier from "../api/supplier/index.js";
 
 const saved = {
@@ -39,6 +40,7 @@ const handlers = [
   ["invites", invites, { method: "GET", url: "/api/beta/invites" }],
   ["settings", settings, { method: "GET", url: "/api/beta/settings" }],
   ["plans", plans, { method: "GET", url: "/api/beta/plans?id=11111111-1111-4111-8111-111111111111" }],
+  ["symbol counts", symbolCounts, { method: "GET", url: "/api/beta/symbol-counts" }],
   ["supplier link create", supplier, { method: "POST", url: "/api/supplier", body: { token: "a".repeat(32) } }],
 ] as const;
 
