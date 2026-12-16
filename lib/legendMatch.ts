@@ -34,12 +34,19 @@ export function legendFlags(
   const legend = rows.filter(row => row.kind !== "note" && row.description.trim());
   const live = items.filter(item => item.status !== "rejected" && (item.qty ?? 0) > 0);
   const flags: LegendFlag[] = [];
+  const seen = new Set<string>();
+
+  function push(flag: LegendFlag) {
+    if (seen.has(flag.message)) return;
+    seen.add(flag.message);
+    flags.push(flag);
+  }
 
   for (const item of live) {
     const label = item.desc || item.symbol || "Symbol";
     const matched = legend.some(row => overlaps(label, row.description) || overlaps(item.symbol || "", row.symbol));
     if (legend.length > 0 && !matched) {
-      flags.push({
+      push({
         kind: "not_in_legend",
         symbol: item.symbol || "",
         message: `${label} was detected but it is not on this plan's legend.`,
@@ -52,7 +59,7 @@ export function legendFlags(
     if ((row.quantity ?? 1) <= 0) continue;
     const found = live.some(item => overlaps(item.desc || "", row.description) || overlaps(item.symbol || "", row.symbol));
     if (!found) {
-      flags.push({
+      push({
         kind: "missing_on_plan",
         symbol: row.symbol,
         message: `${row.description} is on the legend and was not found on the plan.`,

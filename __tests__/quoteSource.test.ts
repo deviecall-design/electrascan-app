@@ -90,6 +90,23 @@ describe("legend flags", () => {
     );
     expect(flags.map(flag => flag.kind).sort()).toEqual(["missing_on_plan", "missing_on_plan", "not_in_legend"]);
   });
+
+  it("shows one warning when the same legend line is repeated", () => {
+    const repeated = Array.from({ length: 4 }, () => ({
+      symbol: "PV",
+      description: "Electrical: PV battery",
+      quantity: 1,
+      kind: "legend" as const,
+    }));
+    const flags = legendFlags(
+      [...repeated, { symbol: "PV", description: "Electrical: PV battery", quantity: 1, kind: "schedule" }],
+      [{ symbol: "EL", desc: "Floor Heating Control", qty: 5, status: "confirmed" }],
+    );
+    expect(flags.map(flag => flag.message)).toEqual([
+      "Floor Heating Control was detected but it is not on this plan's legend.",
+      "Electrical: PV battery is on the legend and was not found on the plan.",
+    ]);
+  });
 });
 
 describe("confidence review", () => {
