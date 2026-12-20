@@ -8,7 +8,7 @@ import {
   symbolKey,
   SYMBOL_COUNTS_MIGRATION,
   totalsBySymbol,
-} from "../../lib/symbolReferenceCache.ts";
+} from "../_lib/symbolCountsCore.js";
 
 function requestUrl(req) {
   try {
