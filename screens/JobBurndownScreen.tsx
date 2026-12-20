@@ -26,6 +26,7 @@ import ListQueryNotice, { noticeForLedger, type ListLoad } from "../components/L
 import { fetchRecordList } from "../lib/recordList";
 import { burnPercent, milestoneWeekIndex, paymentSchedule, type ActualEntry } from "../lib/burndown";
 import { claimedMilestone, milestoneWarning, reportClaimStatus, REPORT_STATUS_LABEL, showOverrunAlert, type ReportClaimStatus } from "../lib/reportMilestone";
+import { claimIsSubmitted, latestClaimsByMilestone, milestoneAction, nextMilestoneCta } from "../lib/milestoneActivation";
 import AccountingConnect from "../components/desktop/AccountingConnect";
 import { formatAud, roundCents } from "../lib/quoteTotals";
 import { costFieldValue, parseCostAmount } from "../lib/costAmount";
@@ -202,7 +203,7 @@ export default function JobBurndownScreen() {
           setListState(current => ({ ...current, claims: "error" }));
           return;
         }
-        const rows = (data as Array<{ milestone_id?: string; status?: string; inv_ref?: string | null }> | null) ?? [];
+        const rows = latestClaimsByMilestone((data as Array<{ milestone_id?: string; status?: string; inv_ref?: string | null }> | null) ?? []);
         setClaims(rows);
         setListState(current => ({ ...current, claims: rows.length > 0 ? "ready" : "empty" }));
       });
@@ -229,7 +230,8 @@ export default function JobBurndownScreen() {
   const claimEvents = scheduled.map((row, index) => {
     const claim = claims.find(item => item.milestone_id === row.id);
     const invoice = invoices.find(item => item.source_ref === row.id);
-    const status = claim?.status === "received" || claim?.status === "paid" ? "paid" : invoice || claim ? "invoiced" : "unpaid";
+    const submitted = claimIsSubmitted(claim?.status);
+    const status = claim?.status === "received" || claim?.status === "paid" ? "paid" : invoice || submitted ? "invoiced" : "unpaid";
     const weekIndex = span.weeks.length ? milestoneWeekIndex(index, scheduled.length, span.weeks.length) : 0;
     return {
       id: row.id,
@@ -297,6 +299,7 @@ export default function JobBurndownScreen() {
   const overrunVisible = showOverrunAlert({ overrunAmount, costToDate: ledger.summary.costToDate, plannedToDate });
   const progressRows = reportRows.filter(row => !row.retention);
   const claimedCount = progressRows.filter(row => claimedMilestone(row.status)).length;
+  const nextMilestone = nextMilestoneCta({ approved: job.approved, rows: reportRows });
   const depositRow = reportRows.find(row => row.id === "deposit");
   const depositReceived = depositRow?.status === "received" ? depositRow.amount : 0;
   const progressInvoiced = roundCents(progressRows.filter(row => row.status === "invoiced" || row.status === "invoiced-draft").reduce((sum, row) => sum + row.amount, 0));
@@ -455,14 +458,13 @@ export default function JobBurndownScreen() {
     setActionNote(savedLabel);
   }
 
-  async function submitClaim(row: { id: string; label: string; amount: number }) {
+  async function writeClaim(row: { id: string; label: string; amount: number }, status: "ready" | "draft", invRef: string) {
     const actor = await claimWriteContext();
     if (!actor.tenantId) {
-      setActionNote(actor.error || "This claim could not be submitted.");
-      return;
+      setActionNote(actor.error || (status === "ready" ? "This milestone could not be activated." : "This claim could not be submitted."));
+      return false;
     }
-    const invRef = `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
-    setClaims(current => [...current.filter(item => item.milestone_id !== row.id), { milestone_id: row.id, status: "draft", inv_ref: invRef }]);
+    setClaims(current => [...current.filter(item => item.milestone_id !== row.id), { milestone_id: row.id, status, inv_ref: invRef || null }]);
     const res = await fetch("/api/beta/records?kind=claims", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -472,7 +474,7 @@ export default function JobBurndownScreen() {
         milestoneLabel: row.label,
         amount: row.amount,
         invRef,
-        status: "draft",
+        status,
         tenantId: actor.tenantId,
         ownerId: actor.ownerId,
       })),
@@ -480,15 +482,26 @@ export default function JobBurndownScreen() {
     if (!res || !res.ok) {
       const body = res ? await res.json().catch(() => ({})) : {};
       setActionNote(readableSaveError(body.error, `${row.label} is marked in this browser until the claim list accepts it.`));
-      return;
+      return false;
     }
-    setActionNote(`${row.label} submitted. It is marked on the burndown and stays after a reload.`);
+    return true;
+  }
+
+  async function activateMilestone(row: { id: string; label: string; amount: number }) {
+    const saved = await writeClaim(row, "ready", "");
+    if (saved) setActionNote(`${row.label} is ready to claim. Submit the claim when you want the draft invoice.`);
+  }
+
+  async function submitClaim(row: { id: string; label: string; amount: number }) {
+    const invRef = `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+    const saved = await writeClaim(row, "draft", invRef);
+    if (saved) setActionNote(`${row.label} submitted. It is marked on the burndown and stays after a reload.`);
   }
 
   function openMilestones() {
     setPayTab("schedule");
     setTab("milestones");
-    setActionNote("Milestones are open. Submit a claim on any stage that says Ready to Claim. The claim stays on this job after a reload.");
+    setActionNote("Milestones are open. Initiate the deposit or activate the next stage, then submit a claim when it says Ready to Claim.");
   }
 
   return (
@@ -762,7 +775,15 @@ export default function JobBurndownScreen() {
       {tab === "milestones" && (
         <div ref={milestonesRef} id="job-milestones" style={{ scrollMarginTop: 88 }}>
           <h2 style={{ margin: "0 0 8px", fontSize: 22 }}>Milestones</h2>
-          <p style={{ margin: "0 0 12px", color: C.textMuted }}>Payment schedule for this job. Submit a claim when a stage is ready. Submitted claims stay on the job after a reload.</p>
+          <p style={{ margin: "0 0 12px", color: C.textMuted }}>Payment schedule for this job. Initiate the deposit or activate the next stage, then submit a claim when it is ready. Submitted claims stay on the job after a reload.</p>
+          {nextMilestone?.action.kind === "blocked" && (
+            <p role="status" style={{ margin: "0 0 12px", color: C.ink, background: C.amberSoft, borderRadius: 12, padding: "12px 14px" }}>{nextMilestone.action.reason}</p>
+          )}
+          {nextMilestone?.action.kind === "activate" && (
+            <div style={{ marginBottom: 12 }}>
+              <button type="button" onClick={() => void activateMilestone(nextMilestone.row)} style={{ ...quietBtn, background: C.orange, color: "#fff", borderColor: C.orange }}>{nextMilestone.action.label}</button>
+            </div>
+          )}
           <div role="tablist" aria-label="Milestone views" style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 12 }}>
             {(["schedule", "claims", "deposit"] as const).map(id => (
               <button key={id} type="button" role="tab" aria-selected={payTab === id} onClick={() => setPayTab(id)} style={{ ...quietBtn, background: payTab === id ? C.orange : "#fff", color: payTab === id ? "#fff" : C.text }}>
@@ -772,6 +793,7 @@ export default function JobBurndownScreen() {
           </div>
           {payTab === "schedule" && reportRows.map(row => {
             const tone = row.retention ? C.amber : statusTone(row.status);
+            const action = milestoneAction({ approved: job.approved, row, rows: reportRows });
             return (
               <Card key={row.id} title={row.retention ? "Held until the defect period ends, usually 3 to 6 months after practical completion." : undefined} style={{ padding: 14, marginBottom: 8, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", borderLeft: `4px solid ${tone}` }}>
                 <div style={{ width: 52, height: 52, borderRadius: 26, border: `3px solid ${tone}`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: tone }}>{row.retention ? "Hold" : `${row.pct}%`}</div>
@@ -782,9 +804,13 @@ export default function JobBurndownScreen() {
                     {row.invoiceRef ? ` · ${row.invoiceRef}` : ""}
                     {row.date ? ` · ${row.date}` : ""}
                   </div>
+                  {action.kind === "blocked" && <div style={{ color: C.textMuted, fontSize: 12, marginTop: 4 }}>{action.reason}</div>}
                 </div>
-                {row.status === "ready" && (
-                  <button type="button" onClick={() => void submitClaim(row)} style={{ ...quietBtn, background: C.amber, color: "#fff", borderColor: C.amber }}>Submit claim</button>
+                {action.kind === "activate" && (
+                  <button type="button" onClick={() => void activateMilestone(row)} style={{ ...quietBtn, background: C.orange, color: "#fff", borderColor: C.orange }}>{action.label}</button>
+                )}
+                {action.kind === "claim" && (
+                  <button type="button" onClick={() => void submitClaim(row)} style={{ ...quietBtn, background: C.amber, color: "#fff", borderColor: C.amber }}>{action.label}</button>
                 )}
               </Card>
             );
@@ -803,15 +829,23 @@ export default function JobBurndownScreen() {
             <>
               {reportRows.map(row => {
                 const tone = row.retention ? C.amber : statusTone(row.status);
+                const action = milestoneAction({ approved: job.approved, row, rows: reportRows });
                 return (
                   <Card key={row.id} style={{ padding: 14, marginBottom: 8, display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", borderLeft: `4px solid ${tone}` }}>
                     <div>
                       <div style={{ fontWeight: 700 }}>{row.label} ({row.pct}%)</div>
                       <div style={{ color: C.textMuted, fontSize: 13 }}>{row.description}{row.date ? ` · ${row.date}` : ""}</div>
+                      {action.kind === "blocked" && <div style={{ color: C.textMuted, fontSize: 12, marginTop: 4 }}>{action.reason}</div>}
                     </div>
-                    <div style={{ textAlign: "right" }}>
+                    <div style={{ textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
                       <div style={{ fontWeight: 800, color: tone }}>{show(row.amount)}</div>
                       <div style={{ fontSize: 12, fontWeight: 700, color: tone }}>{row.retention ? "Retention holdback" : REPORT_STATUS_LABEL[row.status]}</div>
+                      {action.kind === "activate" && (
+                        <button type="button" onClick={() => void activateMilestone(row)} style={{ ...quietBtn, background: C.orange, color: "#fff", borderColor: C.orange }}>{action.label}</button>
+                      )}
+                      {action.kind === "claim" && (
+                        <button type="button" onClick={() => void submitClaim(row)} style={{ ...quietBtn, background: C.amber, color: "#fff", borderColor: C.amber }}>{action.label}</button>
+                      )}
                     </div>
                   </Card>
                 );
