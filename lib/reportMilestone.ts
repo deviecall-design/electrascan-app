@@ -25,7 +25,7 @@ export function reportClaimStatus(input: {
   if (stored === "invoiced" || input.hasInvoice) return "invoiced";
   if (stored === "draft" || stored === "invoiced-draft") return "invoiced-draft";
   if (input.retention) return "pending";
-  if (input.due) return "ready";
+  if (stored === "ready" || input.due) return "ready";
   return "pending";
 }
 
