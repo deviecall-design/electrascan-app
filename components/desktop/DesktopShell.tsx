@@ -6,7 +6,7 @@
  * Below 1024px the sidebar becomes a drawer.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { supabase } from "../../services/supabaseClient";
 import { clearTenantIdCache } from "../../lib/tenants";
@@ -85,9 +85,61 @@ const NAV: { grp: string; items: NavEntry[] }[] = [
 
 export default function DesktopShell() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
+
+  const closeDrawer = useCallback(() => {
+    restoreFocus.current = true;
+    setDrawerOpen(false);
+  }, []);
+
+  const openDrawer = useCallback((trigger: HTMLElement | null) => {
+    openerRef.current = trigger;
+    setDrawerOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeDrawer();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen, closeDrawer]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    drawerRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    if (drawerOpen || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    const target = openerRef.current ?? menuButtonRef.current;
+    target?.focus();
+  }, [drawerOpen]);
+
+  const skipToMain = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const main = document.getElementById("main-content");
+    if (!main) return;
+    event.preventDefault();
+    main.focus();
+  };
 
   return (
     <div className="es-shell" style={{ color: C.text, fontFamily: FONT.body, backgroundColor: C.bg }}>
+      <a href="#main-content" className="es-skip-link" onClick={skipToMain}>
+        Skip to main content
+      </a>
       <aside
         className="es-sidebar-desktop"
         style={{
@@ -96,25 +148,37 @@ export default function DesktopShell() {
           backgroundColor: C.sidebar,
         }}
       >
-        <SidebarBody onNavigate={() => setDrawerOpen(false)} />
+        <SidebarBody onNavigate={closeDrawer} />
       </aside>
 
       {drawerOpen && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 40 }}>
+        <div
+          ref={drawerRef}
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Main menu"
+          tabIndex={-1}
+          style={{ position: "fixed", inset: 0, zIndex: 40, outline: "none" }}
+        >
           <button
             type="button"
             aria-label="Close menu"
-            onClick={() => setDrawerOpen(false)}
+            onClick={closeDrawer}
             style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.4)" }}
           />
           <div className="es-sidebar-scroll" style={{ position: "relative", height: "100%", width: "min(288px, 88vw)", backgroundColor: C.sidebar }}>
-            <SidebarBody onNavigate={() => setDrawerOpen(false)} />
+            <SidebarBody onNavigate={closeDrawer} />
           </div>
         </div>
       )}
 
-      <main className="es-main">
-        <TopBar onMenu={() => setDrawerOpen(open => !open)} menuOpen={drawerOpen} />
+      <main id="main-content" tabIndex={-1} className="es-main">
+        <TopBar
+          menuButtonRef={menuButtonRef}
+          onMenu={trigger => (drawerOpen ? closeDrawer() : openDrawer(trigger))}
+          menuOpen={drawerOpen}
+        />
         <div className="es-page">
           <RouteErrorBoundary>
             <Outlet />
@@ -122,13 +186,39 @@ export default function DesktopShell() {
         </div>
       </main>
       <nav className="es-bottom-nav" aria-label="Primary">
-        <NavLink to="/detection">Upload</NavLink>
-        <NavLink to="/estimate">Estimates</NavLink>
-        <NavLink to="/approvals">Approvals</NavLink>
-        <NavLink to="/jobs">Jobs</NavLink>
-        <button type="button" onClick={() => setDrawerOpen(true)}>More</button>
+        <BottomLink to="/detection" icon={<Scan size={18} aria-hidden="true" />} label="Upload" />
+        <BottomLink to="/estimate" icon={<FileText size={18} aria-hidden="true" />} label="Estimates" />
+        <BottomLink to="/approvals" icon={<CheckCircle2 size={18} aria-hidden="true" />} label="Approvals" />
+        <BottomLink to="/jobs" icon={<Briefcase size={18} aria-hidden="true" />} label="Projects" />
+        <button
+          type="button"
+          aria-expanded={drawerOpen}
+          aria-controls="mobile-nav-drawer"
+          onClick={event => (drawerOpen ? closeDrawer() : openDrawer(event.currentTarget))}
+          style={bottomItemStyle(drawerOpen)}
+        >
+          <Menu size={18} aria-hidden="true" />
+          More
+        </button>
       </nav>
     </div>
+  );
+}
+
+function bottomItemStyle(active: boolean): React.CSSProperties {
+  return {
+    color: active ? C.orange : C.textMuted,
+    backgroundColor: active ? C.orangeSoft : "transparent",
+    fontFamily: FONT.heading,
+  };
+}
+
+function BottomLink({ to, icon, label }: { to: string; icon: React.ReactNode; label: string }) {
+  return (
+    <NavLink to={to} style={({ isActive }) => bottomItemStyle(isActive)}>
+      {icon}
+      {label}
+    </NavLink>
   );
 }
 
@@ -267,17 +357,18 @@ function SidebarBody({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-function TopBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean }) {
+function TopBar({
+  onMenu,
+  menuOpen,
+  menuButtonRef,
+}: {
+  onMenu: (trigger: HTMLButtonElement) => void;
+  menuOpen: boolean;
+  menuButtonRef: React.RefObject<HTMLButtonElement | null>;
+}) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const notesRef = useRef<HTMLDivElement>(null);
-
-  const { data: liveScans } = useSupabaseQuery(fetchScans);
-  const { data: liveEstimates } = useSupabaseQuery(fetchEstimates);
-  const paletteItems = useMemo(
-    () => buildPaletteItems(liveScans, liveEstimates),
-    [liveScans, liveEstimates],
-  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -319,10 +410,13 @@ function TopBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean })
       }}
     >
       <button
+        ref={menuButtonRef}
         type="button"
         className="es-menu-btn"
         aria-label="Menu"
-        onClick={onMenu}
+        aria-expanded={menuOpen}
+        aria-controls="mobile-nav-drawer"
+        onClick={event => onMenu(event.currentTarget)}
         style={{
           width: 44,
           height: 44,
@@ -429,11 +523,26 @@ function TopBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean })
         )}
       </div>
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        items={paletteItems}
-      />
+      {paletteOpen && <PaletteHost onClose={() => setPaletteOpen(false)} />}
     </div>
+  );
+}
+
+function PaletteHost({ onClose }: { onClose: () => void }) {
+  const { data: liveScans, loading: scansLoading } = useSupabaseQuery(fetchScans);
+  const { data: liveEstimates, loading: estimatesLoading } = useSupabaseQuery(fetchEstimates);
+  const loading = scansLoading || estimatesLoading;
+  const paletteItems = useMemo(
+    () => buildPaletteItems(liveScans, liveEstimates),
+    [liveScans, liveEstimates],
+  );
+
+  return (
+    <CommandPalette
+      open
+      onClose={onClose}
+      items={paletteItems}
+      loading={loading}
+    />
   );
 }
