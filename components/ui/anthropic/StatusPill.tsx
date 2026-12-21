@@ -21,6 +21,7 @@ const TONE: Record<QuoteStatusState, { bg: string; fg: string; icon: React.React
   sent_for_signature: { bg: C.blueSoft, fg: C.blue, icon: <Send size={11} /> },
   approved: { bg: C.greenSoft, fg: C.green, icon: <CheckCircle2 size={11} /> },
   materials_sent: { bg: C.greenSoft, fg: C.green, icon: <CheckCircle2 size={11} /> },
+  returned: { bg: "#fff1f2", fg: "#9f1239", icon: <FileEdit size={11} /> },
 };
 
 export default function StatusPill({ status, record }: StatusPillProps) {

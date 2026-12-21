@@ -19,6 +19,7 @@ const APPROVAL_TO_STATUS = {
   sent_for_signature: "sent",
   approved: "approved",
   materials_sent: "approved",
+  returned: "draft",
 };
 
 async function insertQuote(row) {
