@@ -18,11 +18,23 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   items: PaletteItem[];
+  loading?: boolean;
 }
 
-export default function CommandPalette({ open, onClose, items }: CommandPaletteProps) {
+function scrollPaletteRow(node: HTMLElement | null | undefined) {
+  if (!node || typeof node.scrollIntoView !== "function") return;
+  try {
+    node.scrollIntoView({ block: "nearest" });
+  } catch {
+    // jsdom has no layout engine.
+  }
+}
+
+export default function CommandPalette({ open, onClose, items, loading = false }: CommandPaletteProps) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const pendingScroll = useRef<number | null>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
 
@@ -51,12 +63,18 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+      } else if (loading) {
+        return;
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setActive(i => Math.min(i + 1, Math.max(results.length - 1, 0)));
+        const next = Math.min(active + 1, Math.max(results.length - 1, 0));
+        if (next !== active) pendingScroll.current = next;
+        setActive(next);
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        setActive(i => Math.max(i - 1, 0));
+        const next = Math.max(active - 1, 0);
+        if (next !== active) pendingScroll.current = next;
+        setActive(next);
       } else if (e.key === "Enter") {
         e.preventDefault();
         const item = results[active];
@@ -65,7 +83,15 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, results, active, onClose, navigate]);
+  }, [open, results, active, onClose, navigate, loading]);
+
+  useEffect(() => {
+    if (!open) return;
+    const index = pendingScroll.current;
+    if (index == null) return;
+    pendingScroll.current = null;
+    scrollPaletteRow(rowRefs.current[index]);
+  }, [active, open]);
 
   if (!open) return null;
 
@@ -148,8 +174,9 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
         </div>
 
         <div style={{ overflowY: "auto", padding: "8px 0" }}>
-          {results.length === 0 ? (
+          {loading ? (
             <div
+              role="status"
               style={{
                 padding: "28px 20px",
                 textAlign: "center",
@@ -157,7 +184,21 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
                 fontSize: 14,
               }}
             >
-              No matching scans, estimates, or pages.
+              Loading jobs and estimates…
+            </div>
+          ) : results.length === 0 ? (
+            <div
+              role="status"
+              style={{
+                padding: "28px 20px",
+                textAlign: "center",
+                color: C.textMuted,
+                fontSize: 14,
+              }}
+            >
+              {query.trim()
+                ? "No matching scans, estimates, or pages."
+                : "No jobs, estimates, or pages to show."}
             </div>
           ) : (
             groups.map(({ group, items: groupItems }) => (
@@ -182,6 +223,9 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
                     <button
                       key={item.id}
                       type="button"
+                      ref={node => {
+                        rowRefs.current[index] = node;
+                      }}
                       onMouseEnter={() => setActive(index)}
                       onClick={() => go(item)}
                       style={{

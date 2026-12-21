@@ -61,7 +61,7 @@ export default function DesktopApp() {
   if (!ready) {
     return (
       <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", color: "#475569" }}>
-        Opening Vesh Electrical…
+        Opening ElectraScan…
       </div>
     );
   }

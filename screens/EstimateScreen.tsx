@@ -29,9 +29,21 @@ import { saveDocumentLabel } from "../services/documentLabel";
 import RenameLabel from "../components/desktop/RenameLabel";
 import { verifiedFromEstimate } from "../lib/takeoff";
 import { quoteStatusFromRecord } from "../lib/quoteStatus";
+import { tenantBrandName } from "../services/companyProfile";
+
+const ESTIMATE_FILTERS = [
+  ["All", "All"],
+  ["Draft", "draft"],
+  ["Sent", "sent"],
+  ["Viewed", "viewed"],
+  ["Approved", "approved"],
+] as const;
+
+type EstimateFilter = (typeof ESTIMATE_FILTERS)[number][1];
 
 export default function EstimateScreen() {
   const navigate = useNavigate();
+  const brand = tenantBrandName();
   const { data: liveEstimates, loading, error } = useSupabaseQuery(fetchEstimates);
   const { data: scans } = useSupabaseQuery(fetchScans);
 
@@ -39,7 +51,22 @@ export default function EstimateScreen() {
     () => computeDashboardMoneyStats(liveEstimates),
     [liveEstimates],
   );
-  const [filter, setFilter] = useState<"All" | "draft" | "sent" | "viewed" | "approved">("All");
+  const [filter, setFilter] = useState<EstimateFilter>("All");
+  const filterCounts = useMemo(() => {
+    const counts: Record<EstimateFilter, number> = {
+      All: liveEstimates.length,
+      draft: 0,
+      sent: 0,
+      viewed: 0,
+      approved: 0,
+    };
+    for (const row of liveEstimates as Array<{ status?: string | null }>) {
+      if (row.status === "draft" || row.status === "sent" || row.status === "viewed" || row.status === "approved") {
+        counts[row.status] += 1;
+      }
+    }
+    return counts;
+  }, [liveEstimates]);
   const [localTick, setLocalTick] = useState(0);
   const labels = useMemo(
     () => indexRows(liveEstimates as Array<Record<string, unknown>>, [], readLocalDocumentLabels()),
@@ -54,7 +81,7 @@ export default function EstimateScreen() {
     <div className="anim-in">
       <PageHeader
         title="Estimates"
-        sub="Every quote saved for Vesh Electrical. Value is ex GST. GST is added on the estimate total. New estimates start from a scan."
+        sub={`Every quote saved for ${brand}. Value is ex GST. GST is added on the estimate total. New estimates start from a scan.`}
         cta={
           <PrimaryButton icon={<Plus size={15} />} onClick={() => navigate("/estimate/new")}>
             {empty ? "Upload plan" : "New estimate"}
@@ -75,32 +102,49 @@ export default function EstimateScreen() {
 
       {!loading && !empty && (
         <div role="group" aria-label="Filter estimates" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
-          {([
-            ["All", "All"],
-            ["Draft", "draft"],
-            ["Sent", "sent"],
-            ["Viewed", "viewed"],
-            ["Approved", "approved"],
-          ] as const).map(([label, value]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-              style={{
-                minHeight: 40,
-                borderRadius: 999,
-                padding: "0 16px",
-                fontWeight: 600,
-                fontSize: 14,
-                background: filter === value ? C.ink : C.bgCard,
-                color: filter === value ? "#fff" : C.textMuted,
-                border: filter === value ? "none" : `1px solid ${C.border}`,
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          {ESTIMATE_FILTERS.map(([label, value]) => {
+            const selected = filter === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setFilter(value)}
+                style={{
+                  minHeight: 40,
+                  borderRadius: 999,
+                  padding: "0 12px 0 16px",
+                  fontWeight: 600,
+                  fontSize: 14,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  background: selected ? C.ink : C.bgCard,
+                  color: selected ? "#fff" : C.textMuted,
+                  border: selected ? "none" : `1px solid ${C.border}`,
+                }}
+              >
+                {label}
+                <span
+                  style={{
+                    minWidth: 22,
+                    height: 22,
+                    padding: "0 6px",
+                    borderRadius: 999,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: selected ? "rgba(255,255,255,0.2)" : C.bgSoft,
+                    color: selected ? "#fff" : C.text,
+                  }}
+                >
+                  {filterCounts[value]}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
