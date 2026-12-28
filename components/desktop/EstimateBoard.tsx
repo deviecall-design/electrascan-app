@@ -220,7 +220,12 @@ export default function EstimateBoard({
                   </thead>
                   <tbody>
                     {section.lines.map((line, index) => (
-                      <tr key={line.key} style={{ background: index % 2 === 1 ? "#f8fafc" : "#fff" }}>
+                      <tr
+                        key={line.key}
+                        id={line.ids?.[0] != null ? `qa-line-${line.ids[0]}` : undefined}
+                        tabIndex={line.ids?.[0] != null ? -1 : undefined}
+                        style={{ background: index % 2 === 1 ? "#f8fafc" : "#fff" }}
+                      >
                         <td style={{ padding: "8px", overflowWrap: "anywhere" }}>
                           {line.description}
                           {line.labourNote && <div style={{ marginTop: 2, fontSize: 12, color: C.textMuted }}>{line.labourNote}</div>}

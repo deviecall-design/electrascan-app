@@ -28,6 +28,8 @@ import { priceItem } from "../../lib/quoteSource";
 import { loadPriceList } from "../../lib/contractorPrices";
 import { takeoffRundown } from "../../lib/takeoffRundown";
 import { legendFlags } from "../../lib/legendMatch";
+import { jumpToQaLine, qaLineDomId, runPreQuoteQa } from "../../lib/preQuoteQa";
+import PreQuoteQaPanel from "./PreQuoteQaPanel";
 import { scanRecap, type DetectionCorrection } from "../../lib/reviewQueue";
 import { recallPlanContext } from "../../lib/planContext";
 import ConfidenceReviewQueue from "./ConfidenceReviewQueue";
@@ -148,6 +150,10 @@ export default function TakeoffWorkspace({
   const plan = recallPlanContext(fileName);
   const flags = legendFlags([...(plan?.legend ?? []), ...(plan?.schedules ?? [])], priced);
   const recap = scanRecap(priced, { pageCount: plan?.pageCount, flags });
+  const preQuoteQa = useMemo(
+    () => runPreQuoteQa(priced, { rates, assemblies }),
+    [priced, rates, assemblies],
+  );
   const totals = useMemo(() => computeQuoteTotals(rundown.total, marginPct), [rundown.total, marginPct]);
   const verified = verifiedPercent(priced);
   const sendable = canSendQuote(priced, minVerifiedPct);
@@ -549,6 +555,13 @@ export default function TakeoffWorkspace({
         <p style={{ margin: "0 0 12px", color: C.textMuted, fontSize: 13 }}>
           A line is priced when it has an assembly, a rate code, or a price. Rejected hits stay off the quote.
         </p>
+        <PreQuoteQaPanel
+          result={preQuoteQa}
+          onJumpToLine={id => {
+            setSelectedId(id);
+            jumpAfterPaint(id);
+          }}
+        />
         {ratesState === "loading" && (
           <p role="status" style={{ margin: "0 0 12px", color: C.textMuted, fontSize: 13 }}>Checking the rate library…</p>
         )}
@@ -679,6 +692,8 @@ export default function TakeoffWorkspace({
                 return (
                   <div
                     key={item.id}
+                    id={qaLineDomId(item.id)}
+                    tabIndex={-1}
                     style={{
                       padding: "10px 12px",
                       borderTop: `1px solid ${C.border}`,
@@ -811,6 +826,12 @@ export default function TakeoffWorkspace({
       {planVisible && (file || addGroup) ? planCard : null}
     </div>
   );
+}
+
+function jumpAfterPaint(id: number) {
+  window.requestAnimationFrame(() => {
+    jumpToQaLine(id);
+  });
 }
 
 function storeCorrection(correction: DetectionCorrection) {

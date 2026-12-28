@@ -29,6 +29,8 @@ import { estimateSubtotal, groupEstimateLines, scaleMemberQtys } from "../lib/gr
 import { buildEstimateWorkbook, checkWorkbookUpload, linesFromDetections, workbookToArrayBuffer, type WorkbookPreview } from "../lib/estimateWorkbook";
 import EstimateBoard from "../components/desktop/EstimateBoard";
 import TakeoffWorkspace from "../components/desktop/TakeoffWorkspace";
+import PreQuoteQaPanel from "../components/desktop/PreQuoteQaPanel";
+import { jumpToQaLine, runPreQuoteQa } from "../lib/preQuoteQa";
 import { approvalsHref } from "../lib/approvalsLink";
 import { fetchWorkspaceSettings } from "../services/workspaceSettings";
 import {
@@ -1640,6 +1642,10 @@ function StepQuote({
   // Items detection found but could not price. They are excluded from the
   // subtotal above, so the quote must say so rather than reading as complete.
   const unpricedCount = useMemo(() => source.filter(isUnpriced).length, [source]);
+  const preQuoteQa = useMemo(
+    () => runPreQuoteQa(allItems, { assemblies: loadAssemblies() }),
+    [allItems],
+  );
 
   const persistItems = useMemo(
     () => source.map(it => ({
@@ -1787,6 +1793,14 @@ function StepQuote({
         This contract is fixed at {formatMoney(quoted.contractExGst, { gst: "ex" })}. Takeoff changes after it was sent or approved do not move it. GST is added on the total below.
       </p>
     )}
+    <PreQuoteQaPanel
+      result={preQuoteQa}
+      onJumpToLine={id => {
+        if (jumpToQaLine(id)) return;
+        onBack();
+        window.setTimeout(() => { jumpToQaLine(id); }, 80);
+      }}
+    />
     <EstimateBoard
       companyName={company.name}
       licence={company.licence}
